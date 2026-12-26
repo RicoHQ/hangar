@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Aperture, ArrowUpDown, Check, Copy, Download, EllipsisVertical, FilePlus2, FolderInput, FolderPlus, LayoutGrid, List, Mic, MonitorUp, PenTool, Pencil, Play, Plus, RotateCcw, Search, Star, Trash2, Upload, X } from 'lucide-react'
-import { ago, bytes, deleteForever, download, duplicate, ext, kindOf, must, sb, store, uploadItem, useFileUrl, useLoad, type Item } from '../lib'
+import { Aperture, ArrowUpDown, Check, Copy, Download, EllipsisVertical, FilePlus2, FolderInput, FolderPlus, Image, LayoutGrid, List, Mic, MonitorUp, PenTool, Pencil, Play, Plus, RotateCcw, Search, Star, Trash2, Upload, X } from 'lucide-react'
+import { ago, bytes, deleteForever, download, duplicate, ext, fileUrl, guessMime, kindOf, must, sb, store, uploadItem, useFileUrl, useLoad, type Item } from '../lib'
 import { askText, Btn, confirmDo, Empty, ICONS, IconBtn, KIND_NAME, KindIcon, Modal, oops, toast, useMenu, type MenuItem } from '../ui'
+import { useApp } from '../App'
 import { useProject } from './Project'
 import { Mk } from '../photo/New'
 import { Recorder } from '../recorder'
+import { BLANKS, type Blank } from '../office/kinds'
 
 // ---- upload queue, shared so uploads keep going while you move around ----
 type Up = { id: number; name: string; p: number; err?: string; stop: AbortController }
@@ -33,9 +35,10 @@ export function NewButton({ parent }: { parent: string | null }) {
     const label = { doc: 'New doc', board: 'New whiteboard', folder: 'New folder' }[type], name = await askText(label, 'Name', { doc: 'Untitled doc', board: 'Untitled board', folder: '' }[type], 'Create'); if (!name) return
     try { const i = must(await sb.from('items').insert({ project_id: project.id, parent_id: parent, type, name }).select().single()); await reload(); if (type !== 'folder') go(`/p/${project.id}/item/${i.id}`) } catch (e) { oops(e) }
   }
+  const blank = async (k: Blank) => { const name = await askText(`New ${BLANKS[k][0].toLowerCase()}`, 'Name', `Untitled ${BLANKS[k][0].toLowerCase()}`, 'Create'); if (!name) return; try { const { blankFile } = await import('../office/blank'), e = BLANKS[k][1], n = name.toLowerCase().endsWith('.' + e) || k === 'text' && /\.\w+$/.test(name) ? name : `${name}.${e}`, i = await uploadItem(project.id, parent, new Blob([await blankFile(k, n) as BlobPart], { type: guessMime(n) }), n); await reload(); go(`/p/${project.id}/item/${i.id}`) } catch (e) { oops(e) } }
   return <><Btn look="main" icon={Plus} onClick={e => open(e, [
     { label: 'Upload files', icon: Upload, run: () => pick.current!.click() }, { label: 'Folder', icon: FolderPlus, run: () => make('folder') }, '-',
-    { label: 'Doc', icon: FilePlus2, run: () => make('doc') }, { label: 'Whiteboard', icon: PenTool, run: () => make('board') }, { label: 'Photo project', icon: Aperture, run: () => setPhoto(true) }, '-',
+    { label: 'Doc', icon: FilePlus2, run: () => make('doc') }, { label: 'Spreadsheet', icon: ICONS.sheet, run: () => blank('sheet') }, { label: 'Slides', icon: ICONS.slides, run: () => blank('slides') }, { label: 'Whiteboard', icon: PenTool, run: () => make('board') }, { label: 'Photo project', icon: Aperture, run: () => setPhoto(true) }, '-',
     { label: 'Record voice', icon: Mic, run: () => setRec('voice') }, 'getDisplayMedia' in (navigator.mediaDevices ?? {}) && { label: 'Record screen', icon: MonitorUp, run: () => setRec('screen') }])}>New</Btn>{menu}
     <input ref={pick} type="file" multiple hidden onChange={e => { const f = [...e.target.files!]; e.target.value = ''; if (f.length) uploadAll(project.id, parent, f).then(reload) }} />
     {photo && <Modal title="New photo project" onClose={() => setPhoto(false)}><Mk parent={parent} done={() => setPhoto(false)} /></Modal>}
@@ -51,7 +54,7 @@ type Sort = 'name' | 'updated' | 'size' | 'kind'
 const SORTS: Record<Sort, string> = { name: 'Name', updated: 'Last changed', size: 'Size', kind: 'Type' }
 
 export function Files() {
-  const { project, items, canEdit, reload, person } = useProject(), [q, setQ] = useSearchParams(), go = useNavigate(), { open, menu } = useMenu()
+  const { canAdmin, project, items, canEdit, reload, person } = useProject(), app = useApp(), [q, setQ] = useSearchParams(), go = useNavigate(), { open, menu } = useMenu()
   const view = q.get('view') ?? '', [grid, setGrid] = useState(store.get('grid') !== '0'), [sort, setSort] = useState<Sort>((store.get('sort') as Sort) || 'name'), [find, setFind] = useState(''), [sel, setSel] = useState<Set<string>>(new Set()), [over, setOver] = useState<string | null>(null), [moving, setMoving] = useState<Item[] | null>(null)
   const stars = useLoad(async () => new Set((must(await sb.from('stars').select('item_id')) as any[]).map(s => s.item_id as string)), [project.id])
   const byId = useMemo(() => new Map(items.map(i => [i.id, i])), [items])
@@ -74,7 +77,7 @@ export function Files() {
   const toggle = (id: string) => setSel(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
   const menuFor = (i: Item): MenuItem[] => view === 'trash' ? (canEdit ? [{ label: 'Restore', icon: RotateCcw, run: () => restore([i]) }, { label: 'Delete forever', icon: Trash2, danger: true, run: () => erase([i]) }] : [])
     : [{ label: 'Open', icon: KIND_ICON(i), run: () => openItem(i) }, i.type === 'file' && { label: 'Download', icon: Download, run: () => download(i).catch(oops) }, { label: stars.data?.has(i.id) ? 'Remove star' : 'Star', icon: Star, run: () => star(i) },
-      ...(canEdit ? ['-', { label: 'Rename', icon: Pencil, run: () => rename(i) }, { label: 'Move', icon: FolderInput, run: () => setMoving([i]) }, i.type !== 'folder' && { label: 'Duplicate', icon: Copy, run: () => act(() => duplicate(i, items), 'Duplicated') }, '-', { label: 'Move to trash', icon: Trash2, danger: true, run: () => trash([i]) }] as MenuItem[] : [])]
+      ...(canEdit ? ['-', { label: 'Rename', icon: Pencil, run: () => rename(i) }, { label: 'Move', icon: FolderInput, run: () => setMoving([i]) }, i.type !== 'folder' && { label: 'Duplicate', icon: Copy, run: () => act(() => duplicate(i, items), 'Duplicated') }, canAdmin && kindOf(i) === 'image' && { label: 'Use as project cover', icon: Image, run: () => act(async () => { const { coverFrom, setCover } = await import('../cover'), r = await fetch(await fileUrl(i.storage_path!)); await setCover(project, await coverFrom(await r.blob())); app.reload() }, 'The project has a new cover') }, '-', { label: 'Move to trash', icon: Trash2, danger: true, run: () => trash([i]) }] as MenuItem[] : [])]
   // drag: files from the computer upload, items from the page move
   const drop = (to: string | null) => canEdit && view !== 'trash' ? {
     onDragOver: (e: React.DragEvent) => { e.preventDefault(); e.stopPropagation(); setOver(to ?? 'root') }, onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null) },
