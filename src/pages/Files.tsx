@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowUpDown, Check, Copy, Download, EllipsisVertical, FilePlus2, FolderInput, FolderPlus, LayoutGrid, List, Mic, MonitorUp, PenTool, Pencil, Play, Plus, RotateCcw, Search, Star, Trash2, Upload, X } from 'lucide-react'
+import { Aperture, ArrowUpDown, Check, Copy, Download, EllipsisVertical, FilePlus2, FolderInput, FolderPlus, LayoutGrid, List, Mic, MonitorUp, PenTool, Pencil, Play, Plus, RotateCcw, Search, Star, Trash2, Upload, X } from 'lucide-react'
 import { ago, bytes, deleteForever, download, duplicate, ext, kindOf, must, sb, store, uploadItem, useFileUrl, useLoad, type Item } from '../lib'
 import { askText, Btn, confirmDo, Empty, ICONS, IconBtn, KIND_NAME, KindIcon, Modal, oops, toast, useMenu, type MenuItem } from '../ui'
 import { useProject } from './Project'
+import { Mk } from '../photo/New'
 import { Recorder } from '../recorder'
 
 // ---- upload queue, shared so uploads keep going while you move around ----
@@ -27,16 +28,17 @@ function Uploads() {
 }
 
 export function NewButton({ parent }: { parent: string | null }) {
-  const { project, reload } = useProject(), { open, menu } = useMenu(), go = useNavigate(), pick = useRef<HTMLInputElement>(null), [rec, setRec] = useState<'voice' | 'screen' | null>(null)
+  const { project, reload } = useProject(), { open, menu } = useMenu(), go = useNavigate(), pick = useRef<HTMLInputElement>(null), [rec, setRec] = useState<'voice' | 'screen' | null>(null), [photo, setPhoto] = useState(false)
   const make = async (type: 'doc' | 'board' | 'folder') => {
     const label = { doc: 'New doc', board: 'New whiteboard', folder: 'New folder' }[type], name = await askText(label, 'Name', { doc: 'Untitled doc', board: 'Untitled board', folder: '' }[type], 'Create'); if (!name) return
     try { const i = must(await sb.from('items').insert({ project_id: project.id, parent_id: parent, type, name }).select().single()); await reload(); if (type !== 'folder') go(`/p/${project.id}/item/${i.id}`) } catch (e) { oops(e) }
   }
   return <><Btn look="main" icon={Plus} onClick={e => open(e, [
     { label: 'Upload files', icon: Upload, run: () => pick.current!.click() }, { label: 'Folder', icon: FolderPlus, run: () => make('folder') }, '-',
-    { label: 'Doc', icon: FilePlus2, run: () => make('doc') }, { label: 'Whiteboard', icon: PenTool, run: () => make('board') }, '-',
+    { label: 'Doc', icon: FilePlus2, run: () => make('doc') }, { label: 'Whiteboard', icon: PenTool, run: () => make('board') }, { label: 'Photo project', icon: Aperture, run: () => setPhoto(true) }, '-',
     { label: 'Record voice', icon: Mic, run: () => setRec('voice') }, 'getDisplayMedia' in (navigator.mediaDevices ?? {}) && { label: 'Record screen', icon: MonitorUp, run: () => setRec('screen') }])}>New</Btn>{menu}
     <input ref={pick} type="file" multiple hidden onChange={e => { const f = [...e.target.files!]; e.target.value = ''; if (f.length) uploadAll(project.id, parent, f).then(reload) }} />
+    {photo && <Modal title="New photo project" onClose={() => setPhoto(false)}><Mk parent={parent} done={() => setPhoto(false)} /></Modal>}
     {rec && <Recorder mode={rec} projectId={project.id} parent={parent} onClose={() => setRec(null)} onSaved={reload} />}</>
 }
 

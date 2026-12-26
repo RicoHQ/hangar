@@ -1,28 +1,28 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Download, ExternalLink, MessageSquare, Minus, Plus, X } from 'lucide-react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Aperture, ChevronLeft, ChevronRight, Download, ExternalLink, MessageSquare, Minus, Plus, X } from 'lucide-react'
 import { ago, bytes, download, kindOf, useFileUrl, type Item, type Message } from '../lib'
 import { Btn, Empty, IconBtn, KIND_NAME, KindIcon, oops, Problem, Spinner } from '../ui'
 import { AudioPlayer, VideoPlayer } from '../media'
 import { useProject } from './Project'
 import { Talk } from './Talk'
 
-const DocEditor = lazy(() => import('../editors/Doc')), Board = lazy(() => import('../editors/Board')), TextFile = lazy(() => import('../editors/TextFile'))
+const DocEditor = lazy(() => import('../editors/Doc')), Board = lazy(() => import('../editors/Board')), TextFile = lazy(() => import('../editors/TextFile')), Photo = lazy(() => import('../photo/Photo'))
 export function ItemPage() {
-  const { iid } = useParams(), { items, project, person } = useProject(), i = items.find(x => x.id === iid), k = i && kindOf(i), go = useNavigate()
+  const { iid } = useParams(), [q, setQ] = useSearchParams(), { items, project, person, canEdit } = useProject(), i = items.find(x => x.id === iid), k = i && kindOf(i), go = useNavigate(), pic = k === 'photo' || (q.has('edit') && (k === 'image' || /\.tiff?$/i.test(i?.name ?? '')))
   const [talk, setTalk] = useState(false), [notes, setNotes] = useState<Message[]>([]), api = useRef<{ now: () => number; seek: (s: number) => void } | null>(null), slot = useRef<HTMLDivElement>(null), [bar, setBar] = useState<HTMLDivElement | null>(null)
   const timed = k === 'video' || k === 'audio', media = useMemo(() => timed ? { now: () => api.current?.now() ?? 0, seek: (s: number) => api.current?.seek(s) } : undefined, [timed])
   useEffect(() => { setTalk(timed && innerWidth > 1000); setNotes([]) }, [iid, timed])
   useEffect(() => { if (i) document.title = `${i.name} - Hangar`; return () => { document.title = 'Hangar' } }, [i?.name])
-  const { url, error } = useFileUrl(i?.type === 'file' ? i.storage_path : null)
+  const { url, error } = useFileUrl(i?.type === 'file' && !pic ? i.storage_path : null)
   const back = `/p/${project.id}/files${i?.parent_id ? `?in=${i.parent_id}` : ''}`
   if (!i || i.type === 'folder') return <Empty title="This file is gone" text="Someone deleted it, or the link is wrong."><Link className="btn main" to={back}>Go to files</Link></Empty>
   const peers = items.filter(x => x.parent_id === i.parent_id && !x.trashed_at && kindOf(x) === k).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })), at = peers.findIndex(x => x.id === i.id)
   const near = k === 'image' && peers.length > 1 ? (d: number) => go(`/p/${project.id}/item/${peers[(at + d + peers.length) % peers.length].id}`, { replace: true }) : undefined
   return <div className="item"><header className="item-head"><Link to={back} className="icon-btn" aria-label="Back to files" title="Back to files"><ChevronLeft size={22} /></Link><KindIcon kind={k!} /><div className="grow item-name"><h1 dir="auto">{i.name}</h1><small className="dim">{i.trashed_at ? 'In trash. ' : ''}{i.type === 'file' && `${bytes(i.size)}. `}Changed {ago(i.updated_at)}{person(i.updated_by) && ` by ${person(i.updated_by)!.name}`}</small></div>
-    <div className="row" ref={setBar} />{i.type === 'file' && <IconBtn icon={Download} label="Download" onClick={() => download(i).catch(oops)} />}<IconBtn icon={MessageSquare} label="Comments" on={talk} onClick={() => setTalk(!talk)} /></header>
+    <div className="row" ref={setBar} />{!pic && (k === 'image' || /\.tiff?$/i.test(i.name)) && <Btn icon={Aperture} onClick={() => setQ({ edit: '1' })}>{canEdit ? 'Edit photo' : 'Open in editor'}</Btn>}{i.type === 'file' && <IconBtn icon={Download} label="Download" onClick={() => download(i).catch(oops)} />}<IconBtn icon={MessageSquare} label="Comments" on={talk} onClick={() => setTalk(!talk)} /></header>
     <div className="item-body"><div className="stage" ref={slot} key={i.id}><Suspense fallback={<Spinner />}>
-      {error ? <Problem text={error} /> : k === 'doc' ? bar && <DocEditor item={i} bar={bar} /> : k === 'board' ? bar && <Board item={i} bar={bar} /> : k === 'text' && i.size < 2e6 ? bar && <TextFile item={i} bar={bar} />
+      {pic ? bar && <Photo item={i} bar={bar} /> : error ? <Problem text={error} /> : k === 'doc' ? bar && <DocEditor item={i} bar={bar} /> : k === 'board' ? bar && <Board item={i} bar={bar} /> : k === 'text' && i.size < 2e6 ? bar && <TextFile item={i} bar={bar} />
         : !url ? <Spinner /> : k === 'image' ? <ImageView url={url} name={i.name} near={near} /> : k === 'video' ? <VideoPlayer url={url} name={i.name} notes={notes} api={api} /> : k === 'audio' ? <AudioPlayer item={i} tracks={peers} notes={notes} api={api} />
         : k === 'pdf' ? <Pdf url={url} name={i.name} /> : <Empty title={`${KIND_NAME[k!]} can't be previewed here`} text="Download it to open it on your device."><Btn look="main" icon={Download} onClick={() => download(i).catch(oops)}>Download</Btn></Empty>}</Suspense></div>
       {talk && <aside className="comments"><div className="row between"><h2>Comments</h2><IconBtn icon={X} label="Close comments" onClick={() => setTalk(false)} /></div><Talk itemId={i.id} media={media} onList={setNotes} /></aside>}</div></div>

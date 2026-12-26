@@ -20,7 +20,7 @@ export function Home() {
   }, [me.id])
   useLive(['tasks', 'items', 'project_members'], x.reload)
   const pname = (id: string) => projects.find(p => p.id === id)?.name ?? ''
-  if (!projects.length) return <div className="page"><Empty title={`Welcome, ${me.name.split(' ')[0]}`} text="Open a project to store files, write docs, sketch on whiteboards and plan tasks. Then share its invite link with your team."><Btn look="main" icon={Plus} onClick={newProject}>New project</Btn></Empty></div>
+  if (!projects.length) return <div className="page"><Empty title={`Welcome, ${me.name.split(' ')[0]}`} text="Open a project to store files, write docs, sketch on whiteboards, edit photos and plan tasks. Then share its invite link with your team."><Btn look="main" icon={Plus} onClick={newProject}>New project</Btn></Empty></div>
   return <div className="page home">
     <header className="page-head"><h1>Projects</h1><div className="row"><Btn className="only-small" icon={Search} onClick={search}>Search</Btn><Btn look="main" icon={Plus} onClick={newProject}>New project</Btn></div></header>
     <div className="bays">{projects.map(p => { const team = x.data?.members.filter(m => m.project_id === p.id) ?? []; return <Link key={p.id} to={`/p/${p.id}`} className="bay">

@@ -27,7 +27,7 @@ export function AuthPage({ expired }: { expired: boolean }) {
     setBusy(false)
   }
   return <Frame><h1>{mode === 'up' ? (invited ? 'Create an account to join your team' : 'Create your account') : mode === 'reset' ? 'Reset your password' : 'Every project, parked in one place'}</h1>
-    {mode === 'in' && <p className="dim">Files, docs, whiteboards, video, audio, tasks and chat, shared with your team.</p>}
+    {mode === 'in' && <p className="dim">Files, docs, whiteboards, photo editing, video, audio, tasks and chat, shared with your team.</p>}
     <form onSubmit={submit} key={mode}>
       {mode === 'up' && <label className="field"><span>Name</span><input name="name" autoComplete="name" maxLength={60} required dir="auto" /></label>}
       <label className="field"><span>Email</span><input name="email" type="email" autoComplete="email" required /></label>
