@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, File, FileAudio, FileText, FileType2, Film, Folder, Image, PenTool, StickyNote, X, type LucideIcon } from 'lucide-react'
+import { Aperture, Check, File, FileAudio, FileText, FileType2, Film, Folder, Image, PenTool, StickyNote, X, type LucideIcon } from 'lucide-react'
 import type { Kind, Profile } from './lib'
 import { store } from './lib'
 
@@ -29,7 +29,7 @@ export function Toasts() {
 // ---- dialogs ----
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => { const d = ref.current!; d.showModal(); return () => d.close() }, [])
+  useEffect(() => { const d = ref.current!; d.showModal(); d.querySelector<HTMLElement>('[data-first]')?.focus(); return () => d.close() }, [])
   return createPortal(<dialog ref={ref} className={`modal ${wide ? 'wide' : ''}`} aria-label={title} onCancel={e => { e.preventDefault(); onClose() }} onPointerDown={e => { if (e.target === ref.current) onClose() }}>
     <div className="modal-in"><header><h2>{title}</h2><IconBtn icon={X} label="Close" onClick={onClose} /></header>{children}</div></dialog>, document.body)
 }
@@ -98,8 +98,8 @@ export function Avatar({ p, size = 32 }: { p?: Profile | null; size?: number }) 
   const n = p?.name ?? '?', parts = n.trim().split(/\s+/)
   return <span className="avatar" title={p?.name ?? 'Former member'} style={{ background: p?.color ?? '#51626b', width: size, height: size, fontSize: size * .4 }}>{(parts[0][0] + (parts[1]?.[0] ?? '')).toUpperCase()}</span>
 }
-export const ICONS: Record<Kind, LucideIcon> = { folder: Folder, doc: FileText, board: PenTool, image: Image, video: Film, audio: FileAudio, pdf: FileType2, text: StickyNote, other: File }
-export const KIND_NAME: Record<Kind, string> = { folder: 'Folder', doc: 'Doc', board: 'Whiteboard', image: 'Image', video: 'Video', audio: 'Audio', pdf: 'PDF', text: 'Text', other: 'File' }
+export const ICONS: Record<Kind, LucideIcon> = { folder: Folder, doc: FileText, board: PenTool, photo: Aperture, image: Image, video: Film, audio: FileAudio, pdf: FileType2, text: StickyNote, other: File }
+export const KIND_NAME: Record<Kind, string> = { folder: 'Folder', doc: 'Doc', board: 'Whiteboard', photo: 'Photo project', image: 'Image', video: 'Video', audio: 'Audio', pdf: 'PDF', text: 'Text', other: 'File' }
 export function KindIcon({ kind, size = 22 }: { kind: Kind; size?: number }) { const I = ICONS[kind]; return <span className={`kind k-${kind}`}><I size={size} aria-hidden /></span> }
 
 export function Spinner({ label = 'Loading' }: { label?: string }) { return <div className="loading" role="status"><span className="spin" />{label}</div> }

@@ -158,16 +158,17 @@ export async function removeStored(projectId: string, itemId: string) {
   }
 }
 
-const MIME: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mkv: 'video/x-matroska', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', flac: 'audio/flac', opus: 'audio/ogg', pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', avif: 'image/avif', md: 'text/markdown', txt: 'text/plain', csv: 'text/csv', json: 'application/json' }
+const MIME: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mkv: 'video/x-matroska', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', flac: 'audio/flac', opus: 'audio/ogg', pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', psd: 'image/vnd.adobe.photoshop', psb: 'image/vnd.adobe.photoshop', tif: 'image/tiff', tiff: 'image/tiff', avif: 'image/avif', md: 'text/markdown', txt: 'text/plain', csv: 'text/csv', json: 'application/json' }
 const CODE = /^(txt|md|csv|tsv|json|js|mjs|ts|tsx|jsx|css|scss|html?|xml|ya?ml|toml|ini|cfg|py|rb|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|php|sh|bat|ps1|sql|lua|luau|gd|tscn|tres|godot|glsl|log|env|gitignore)$/
 export const ext = (n: string) => (n.includes('.') ? n.split('.').pop()! : '').toLowerCase()
 export const guessMime = (n: string) => MIME[ext(n)] ?? 'application/octet-stream'
-export type Kind = 'folder' | 'doc' | 'board' | 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'other'
+export type Kind = 'folder' | 'doc' | 'board' | 'photo' | 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'other'
 export function kindOf(i: Pick<Item, 'type' | 'mime' | 'name'>): Kind {
   if (i.type !== 'file') return i.type
   const m = i.mime && i.mime !== 'application/octet-stream' ? i.mime : guessMime(i.name)
   if (/\.(ts|tsx)$/i.test(i.name)) return 'text' // browsers call TypeScript "video/mp2t"
-  if (m.startsWith('image/') && !/tiff|heic|photoshop/.test(m)) return 'image'
+  if (/photoshop/.test(m) || /\.ps[db]$/i.test(i.name)) return 'photo'
+  if (m.startsWith('image/') && !/tiff|heic/.test(m)) return 'image'
   if (m.startsWith('video/')) return 'video'
   if (m.startsWith('audio/')) return 'audio'
   if (m === 'application/pdf') return 'pdf'
