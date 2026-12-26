@@ -1,0 +1,16 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { uploadItem } from '../lib'
+import { Btn, oops } from '../ui'
+import { useProject } from '../pages/Project'
+
+export const SIZES: [string, number, number, number][] = [['Instagram post', 1080, 1350, 72], ['Square', 1080, 1080, 72], ['Story or Reel', 1080, 1920, 72], ['YouTube thumbnail', 1280, 720, 72], ['Full HD', 1920, 1080, 72], ['4K', 3840, 2160, 72], ['Phone wallpaper', 1290, 2796, 72], ['Banner', 1500, 500, 72], ['A4 print', 2480, 3508, 300], ['Letter print', 2550, 3300, 300], ['App icon', 1024, 1024, 72]]
+/** Start a blank picture. It is a real PSD from the first second. */
+export function Mk({ parent, done }: { parent: string | null; done: () => void }) {
+  const { project, reload } = useProject(), nav = useNavigate(), [name, setName] = useState('Untitled photo'), [s, setS] = useState({ w: 1080, h: 1080, dpi: 72 }), [bg, setBg] = useState('white'), [busy, setBusy] = useState(false), N = (k: 'w' | 'h' | 'dpi', l: string, max: number) => <label className="field"><span>{l}</span><input type="number" min={1} max={max} required value={s[k] || ''} onChange={e => setS({ ...s, [k]: +e.target.value })} /></label>
+  const make = async (e: React.FormEvent) => { e.preventDefault(); setBusy(true); try { const { writePsd } = await import('ag-psd'), w = Math.round(s.w), h = Math.round(s.h); if (w * h > 6e7) throw new Error('That is too large. Keep it under 60 megapixels.'); const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!; if (bg !== 'clear') { g.fillStyle = bg === 'black' ? '#000' : '#fff'; g.fillRect(0, 0, w, h) } const b = new Blob([writePsd({ width: w, height: h, children: [{ name: bg === 'clear' ? 'Layer 1' : 'Background', canvas: c }], canvas: c, imageResources: { resolutionInfo: { horizontalResolution: s.dpi, horizontalResolutionUnit: 'PPI', widthUnit: 'Inches', verticalResolution: s.dpi, verticalResolutionUnit: 'PPI', heightUnit: 'Inches' } } }, { noBackground: true })], { type: 'image/vnd.adobe.photoshop' }), i = await uploadItem(project.id, parent, b, (name.trim() || 'Untitled photo').replace(/\.psd$/i, '') + '.psd'); await reload(); done(); nav(`/p/${project.id}/item/${i.id}`) } catch (x) { oops(x); setBusy(false) } }
+  return <form onSubmit={make}><label className="field"><span>Name</span><input data-first value={name} maxLength={190} dir="auto" onChange={e => setName(e.target.value)} onFocus={e => e.target.select()} /></label>
+    <div className="ph-sizes">{SIZES.map(([n, w, h, d]) => <button key={n} type="button" aria-pressed={s.w === w && s.h === h} onClick={() => setS({ w, h, dpi: d })}><i style={{ aspectRatio: `${w}/${h}`, [w > h ? 'width' : 'height']: 30 }} /><span>{n}</span><small>{w} × {h}</small></button>)}</div>
+    <div className="row nowrap">{N('w', 'Width', 16384)}{N('h', 'Height', 16384)}{N('dpi', 'Dpi', 1200)}</div><div className="field"><span>Background</span><div className="seg small">{[['white', 'White'], ['black', 'Black'], ['clear', 'Clear']].map(([k, v]) => <button key={k} type="button" aria-selected={bg === k} onClick={() => setBg(k)}>{v}</button>)}</div></div>
+    <footer><Btn onClick={done}>Cancel</Btn><Btn type="submit" look="main" disabled={busy}>{busy ? 'Creating' : 'Create'}</Btn></footer></form>
+}
