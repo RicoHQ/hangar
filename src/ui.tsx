@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Aperture, Check, File, FileAudio, FileText, FileType2, Film, Folder, Image, PenTool, StickyNote, X, type LucideIcon } from 'lucide-react'
+import { Aperture, BookOpen, Box, ChartSpline, Check, Database, File, FileArchive, FileAudio, FileCode2, FileText, FileType, FileType2, Film, Folder, Image, Mail, PenTool, Presentation, Sheet, Type, X, type LucideIcon } from 'lucide-react'
 import type { Kind, Profile } from './lib'
 import { store } from './lib'
 
@@ -98,8 +98,8 @@ export function Avatar({ p, size = 32 }: { p?: Profile | null; size?: number }) 
   const n = p?.name ?? '?', parts = n.trim().split(/\s+/)
   return <span className="avatar" title={p?.name ?? 'Former member'} style={{ background: p?.color ?? '#51626b', width: size, height: size, fontSize: size * .4 }}>{(parts[0][0] + (parts[1]?.[0] ?? '')).toUpperCase()}</span>
 }
-export const ICONS: Record<Kind, LucideIcon> = { folder: Folder, doc: FileText, board: PenTool, photo: Aperture, image: Image, video: Film, audio: FileAudio, pdf: FileType2, text: StickyNote, other: File }
-export const KIND_NAME: Record<Kind, string> = { folder: 'Folder', doc: 'Doc', board: 'Whiteboard', photo: 'Photo project', image: 'Image', video: 'Video', audio: 'Audio', pdf: 'PDF', text: 'Text', other: 'File' }
+export const ICONS: Record<Kind, LucideIcon> = { folder: Folder, doc: FileText, board: PenTool, photo: Aperture, image: Image, video: Film, audio: FileAudio, pdf: FileType2, text: FileCode2, sheet: Sheet, slides: Presentation, word: FileType, data: Database, graph: ChartSpline, zip: FileArchive, model: Box, font: Type, book: BookOpen, mail: Mail, other: File }
+export const KIND_NAME: Record<Kind, string> = { folder: 'Folder', doc: 'Doc', board: 'Whiteboard', photo: 'Photo project', image: 'Image', video: 'Video', audio: 'Audio', pdf: 'PDF', text: 'Text', sheet: 'Spreadsheet', slides: 'Slides', word: 'Word document', data: 'Database', graph: 'Graph', zip: 'Archive', model: '3D model', font: 'Font', book: 'Ebook', mail: 'Email', other: 'File' }
 export function KindIcon({ kind, size = 22 }: { kind: Kind; size?: number }) { const I = ICONS[kind]; return <span className={`kind k-${kind}`}><I size={size} aria-hidden /></span> }
 
 export function Spinner({ label = 'Loading' }: { label?: string }) { return <div className="loading" role="status"><span className="spin" />{label}</div> }

@@ -1,0 +1,35 @@
+import { useEffect, useRef, useState } from 'react'
+import { ImagePlus, Trash2 } from 'lucide-react'
+import { must, sb, store, type Project } from './lib'
+import { Btn, oops } from './ui'
+/** A project's cover picture. It is stored with the project's files, under a name of its own. */
+const at = (id: string) => `${id}/cover/cover.jpg`, W = 1200, H = 960, LIFE = 6 * 3600
+type Hit = { url: string | null; ver: string; until: number }
+const have = new Map<string, Hit>((() => { try { return Object.entries(JSON.parse(store.get('covers') ?? '{}')) as [string, Hit][] } catch { return [] } })()), subs = new Set<() => void>()
+const keep = () => { store.set('covers', JSON.stringify(Object.fromEntries([...have].slice(-200)))); subs.forEach(f => f()) }
+/** Addresses for the covers of these projects, asked for all at once. */
+export function useCovers(ps: Pick<Project, 'id' | 'updated_at'>[]): (id: string) => string | null {
+  const [, bump] = useState(0), key = ps.map(p => p.id + p.updated_at).join(); useEffect(() => { const f = () => bump(n => n + 1); subs.add(f); return () => { subs.delete(f) } }, [])
+  useEffect(() => { const need = ps.filter(p => { const h = have.get(p.id); return !h || h.ver !== p.updated_at || h.until < Date.now() }); if (!need.length) return; sb.storage.from('files').createSignedUrls(need.map(p => at(p.id)), LIFE).then(({ data }) => { if (!data) return; need.forEach((p, i) => { const d = data.find(q => q.path === at(p.id)) ?? data[i]; have.set(p.id, { url: d && !d.error && d.signedUrl ? d.signedUrl : null, ver: p.updated_at, until: Date.now() + (LIFE - 1800) * 1000 }) }); keep() }).catch(() => {}) }, [key])
+  return id => have.get(id)?.url ?? null }
+/** Everyone's project list notices, because the project itself is marked as changed. */
+const touch = async (p: Project) => { const r = must(await sb.from('projects').update({ color: p.color }).eq('id', p.id).select().single()) as Project; have.delete(p.id); keep(); return r }
+export async function setCover(p: Project, b: Blob | null): Promise<Project> { if (b) must(await sb.storage.from('files').upload(at(p.id), b, { contentType: 'image/jpeg', upsert: true, cacheControl: '60' })); else must(await sb.storage.from('files').remove([at(p.id)])); return touch(p) }
+type Frame = { x: number; y: number; z: number }
+const bitmap = async (f: Blob): Promise<HTMLCanvasElement> => { let m: ImageBitmap | HTMLImageElement; try { m = await createImageBitmap(f) } catch { const i = new Image(), u = URL.createObjectURL(f); i.src = u; try { await i.decode() } catch { throw new Error("This picture couldn't be read. Try a JPG or PNG.") } m = i } const w = 'naturalWidth' in m ? m.naturalWidth || 1200 : m.width, h = 'naturalHeight' in m ? m.naturalHeight || 960 : m.height, k = Math.min(1, 2400 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); const g = c.getContext('2d')!; g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(m, 0, 0, c.width, c.height); return c }
+const place = (c: HTMLCanvasElement, f: Frame, w: number, h: number) => { const k = Math.max(w / c.width, h / c.height) * f.z, dw = c.width * k, dh = c.height * k; return { x: (w - dw) * f.x, y: (h - dh) * f.y, w: dw, h: dh } }
+export const crop = (c: HTMLCanvasElement, f: Frame = { x: .5, y: .5, z: 1 }) => new Promise<Blob>((ok, no) => { const o = document.createElement('canvas'); o.width = W; o.height = H; const r = place(c, f, W, H), g = o.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.drawImage(c, r.x, r.y, r.w, r.h); o.toBlob(b => b ? ok(b) : no(new Error("This picture couldn't be used.")), 'image/jpeg', .86) })
+export const coverFrom = async (b: Blob) => crop(await bitmap(b))
+/** Choose a picture, then drag and zoom to decide which part shows. `null` takes the picture away, `undefined` changes nothing. */
+export function CoverPick({ url, door, onChange }: { url: string | null; door: React.ReactNode; onChange: (make: (() => Promise<Blob>) | null | undefined) => void }) {
+  const [c, setC] = useState<HTMLCanvasElement | null>(null), [f, setF] = useState<Frame>({ x: .5, y: .5, z: 1 }), [gone, setGone] = useState(false), [over, setOver] = useState(false), pick = useRef<HTMLInputElement>(null), box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), fr = useRef(f); fr.current = f
+  const use = async (b?: Blob | null) => { if (!b) return; try { const q = await bitmap(b); setC(q); setF({ x: .5, y: .5, z: 1 }); setGone(false); onChange(() => crop(q, fr.current)) } catch (e) { oops(e) } }
+  useEffect(() => { const v = cv.current; if (!v || !c) return; v.width = 480; v.height = 384; const r = place(c, f, 480, 384), g = v.getContext('2d')!; g.drawImage(c, r.x, r.y, r.w, r.h) }, [c, f])
+  useEffect(() => { const p = (e: ClipboardEvent) => { const b = [...e.clipboardData?.files ?? []].find(q => q.type.startsWith('image/')); if (b) { e.preventDefault(); use(b) } }; addEventListener('paste', p); return () => removeEventListener('paste', p) }, [])
+  const drag = (e: React.PointerEvent) => { if (!c) return; e.preventDefault(); const r = box.current!.getBoundingClientRect(), a = fr.current, q = place(c, a, r.width, r.height), x0 = e.clientX, y0 = e.clientY, el = e.currentTarget; el.setPointerCapture(e.pointerId); const m = (v: PointerEvent) => { const sx = r.width - q.w, sy = r.height - q.h, cl = (n: number) => Math.max(0, Math.min(1, n)); setF({ ...a, x: sx ? cl(a.x + (v.clientX - x0) / sx) : .5, y: sy ? cl(a.y + (v.clientY - y0) / sy) : .5 }) }, u = () => { el.removeEventListener('pointermove', m as any); el.removeEventListener('pointerup', u) }; el.addEventListener('pointermove', m as any); el.addEventListener('pointerup', u) }
+  const shown = !gone && (c || url)
+  return <div className={`cover-pick ${over ? 'over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={e => { e.preventDefault(); e.stopPropagation(); setOver(false); use(e.dataTransfer.files[0]) }}>
+    <div className="cover-box" ref={box} data-move={c ? '' : undefined} onPointerDown={drag}>{shown ? c ? <canvas ref={cv} className="cover" aria-label="Your cover picture" /> : <img className="cover" src={url!} alt="" /> : door}</div>
+    <div>{c && !gone ? <><label className="field"><span>Zoom</span><input type="range" min={1} max={4} step={.01} value={f.z} onChange={e => setF({ ...f, z: +e.target.value })} /></label><small className="dim">Drag the picture to move it.</small></> : <small className="dim">{shown ? 'This picture shows on the project card.' : 'Use a picture instead of the door. You can also drop or paste one here.'}</small>}
+      <div className="row"><Btn type="button" icon={ImagePlus} onClick={() => pick.current!.click()}>{shown ? 'Change picture' : 'Upload a picture'}</Btn>{shown && <Btn type="button" icon={Trash2} onClick={() => { setC(null); setGone(true); onChange(url ? null : undefined) }}>Remove</Btn>}</div></div>
+    <input ref={pick} type="file" accept="image/*,.heic" hidden onChange={e => { use(e.target.files?.[0]); e.target.value = '' }} /></div> }
