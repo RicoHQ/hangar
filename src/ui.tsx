@@ -88,8 +88,9 @@ export function Pop({ button, children, label, className = '' }: { button: React
     b.style.top = (at.bottom + 6 + r.height > innerHeight ? Math.max(8, at.top - r.height - 6) : at.bottom + 6) + 'px'
   }, [at])
   const close = () => set(null)
+  useEffect(() => { if (!at) return; const f = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); set(null) } }; addEventListener('keydown', f, true); return () => removeEventListener('keydown', f, true) }, [at])
   return <><button type="button" className={`icon-btn ${className}`} title={label} aria-label={label} aria-expanded={!!at} onMouseDown={e => e.preventDefault()} onClick={e => set(e.currentTarget.getBoundingClientRect())}>{button}</button>
-    {at && createPortal(<div className="menu-back" onPointerDown={e => { if (e.target === e.currentTarget) close() }} onKeyDown={e => { if (e.key === 'Escape') close() }}><div className="menu pop" ref={box}>{children(close)}</div></div>, document.body)}</>
+    {at && createPortal(<div className="menu-back" onPointerDown={e => { if (e.target === e.currentTarget) close() }}><div className="menu pop" ref={box}>{children(close)}</div></div>, document.body)}</>
 }
 
 // ---- people, files ----
