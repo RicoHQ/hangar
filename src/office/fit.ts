@@ -1,0 +1,13 @@
+/** Best-fit curves, for trend lines and for regressions in graphs. */
+export type Fit = { f: (x: number) => number; p: number[]; r2: number; text: string }
+const G = (n: number) => String(+n.toPrecision(5))
+export function solveLin(A: number[][], b: number[]): number[] | null { const n = b.length, m = A.map((r, i) => [...r, b[i]]); for (let c = 0; c < n; c++) { let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(m[r][c]) > Math.abs(m[p][c])) p = r; if (Math.abs(m[p][c]) < 1e-14) return null; [m[p], m[c]] = [m[c], m[p]]; for (let r = 0; r < n; r++) if (r !== c) { const k = m[r][c] / m[c][c]; if (k) for (let j = c; j <= n; j++) m[r][j] -= k * m[c][j] } } return m.map((r, i) => r[n] / r[i]) }
+export const poly = (x: number[], y: number[], d: number) => { const n = d + 1, A = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => x.reduce((s, v) => s + v ** (i + j), 0))), b = Array.from({ length: n }, (_, i) => x.reduce((s, v, k) => s + v ** i * y[k], 0)); return solveLin(A, b) }
+export const rsq = (f: (x: number) => number, x: number[], y: number[]) => { const m = y.reduce((a, b) => a + b, 0) / y.length, t = y.reduce((a, b) => a + (b - m) ** 2, 0), e = y.reduce((a, b, i) => a + (b - f(x[i])) ** 2, 0); return t ? 1 - e / t : 1 }
+export function fit(kind: string, x: number[], y: number[]): Fit | null {
+  if (x.length < 2) return null; const done = (f: (v: number) => number, p: number[], text: string): Fit => ({ f, p, r2: rsq(f, x, y), text }), sg = (n: number) => n < 0 ? ` - ${G(-n)}` : ` + ${G(n)}`
+  if (kind === 'avg') { const p = x.map((v, i) => [v, y[i]]).sort((a, b) => a[0] - b[0]); return done(v => { let i = 0; while (i < p.length - 1 && p[i + 1][0] <= v) i++; const w = p.slice(Math.max(0, i - 2), i + 1); return w.reduce((s, q) => s + q[1], 0) / w.length }, [], 'moving average') }
+  if (kind === 'poly') { const c = poly(x, y, Math.min(2, x.length - 1)); return c && done(v => c.reduce((s, q, i) => s + q * v ** i, 0), c, `y = ${G(c[2] ?? 0)}x²${sg(c[1])}x${sg(c[0])}`) }
+  const lx = kind === 'log' || kind === 'power', ly = kind === 'exp' || kind === 'power', k = x.map((v, i) => [lx ? Math.log(v) : v, ly ? Math.log(y[i]) : y[i]]).filter(q => q.every(Number.isFinite)); if (k.length < 2) return null; const c = poly(k.map(q => q[0]), k.map(q => q[1]), 1); if (!c) return null; const [a, m] = c
+  if (kind === 'exp') return done(v => Math.exp(a + m * v), [Math.exp(a), m], `y = ${G(Math.exp(a))}e^(${G(m)}x)`); if (kind === 'power') return done(v => Math.exp(a) * v ** m, [Math.exp(a), m], `y = ${G(Math.exp(a))}x^${G(m)}`); if (kind === 'log') return done(v => a + m * Math.log(v), [a, m], `y = ${G(m)} ln x${sg(a)}`); return done(v => a + m * v, [a, m], `y = ${G(m)}x${sg(a)}`)
+}
