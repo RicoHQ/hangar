@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, lazy, Suspense, useContext, useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { LogOut, Monitor, Moon, Plus, Search, Settings, Sun } from 'lucide-react'
+import { Calculator, LogOut, Monitor, Moon, Plus, ScanLine, Search, Settings, Sigma, Sun } from 'lucide-react'
 import type { Session } from '@supabase/supabase-js'
 import { COLORS, isRecovery, must, sb, store, useLive, useLoad, type Profile, type Project } from './lib'
 import { Avatar, Btn, IconBtn, Mark, Modal, oops, Problem, Spinner, Swatches, toast, useMenu, useTheme } from './ui'
@@ -15,6 +15,9 @@ import { InstallButton } from './install'
 type AppCtx = { me: Profile; email: string; projects: Project[]; reload: () => void; newProject: () => void; search: () => void }
 const Ctx = createContext<AppCtx>(null as any)
 export const useApp = () => useContext(Ctx)
+
+const Solver = lazy(() => import('./math/Solver')), Calc = lazy(() => import('./math/Calc')), Scan = lazy(() => import('./scan/Scan'))
+export const TOOLS = [['/scan', 'Scan a document', ScanLine], ['/calculator', 'Calculator', Calculator], ['/solver', 'Math solver', Sigma]] as const
 
 export default function App() {
   const [s, set] = useState<Session | null | undefined>(undefined), [recover, setRecover] = useState(isRecovery)
@@ -45,11 +48,12 @@ function SignedIn({ id, email }: { id: string; email: string }) {
   const invite = q.get('join') || store.get('join')
   if (invite) return <Ctx value={ctx}><JoinPage token={invite} /></Ctx>
   return <Ctx value={ctx}><MediaProvider>
-    <div className={`shell ${/\/item\//.test(loc.pathname) ? 'focus' : ''}`}>
+    <div className={`shell ${/\/item\/|^\/scan/.test(loc.pathname) ? 'focus' : ''}`}>
       <Side account={() => setAccount(true)} />
       <main><Routes>
         <Route index element={<Home />} />
         <Route path="p/:pid/*" element={<ProjectArea />} />
+        {([['scan', Scan], ['calculator', Calc], ['solver', Solver]] as const).map(([p, C]) => <Route key={p} path={p} element={<Suspense fallback={<Spinner />}><C /></Suspense>} />)}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes></main>
     </div>
@@ -72,6 +76,7 @@ function Side({ account }: { account: () => void }) {
     <button className="find" onClick={search}><Search size={18} aria-hidden /><span>Search</span><kbd>Ctrl K</kbd></button>
     <nav aria-label="Projects"><div className="side-head"><span>Projects</span><IconBtn icon={Plus} label="New project" onClick={newProject} /></div>
       {projects.map(p => <NavLink key={p.id} to={`/p/${p.id}`} className="side-link"><i style={{ background: p.color }} /><span dir="auto">{p.name}</span></NavLink>)}</nav>
+    <nav aria-label="Tools" className="side-tools"><div className="side-head"><span>Tools</span></div>{TOOLS.map(([to, n, I]) => <NavLink key={to} to={to} className="side-link"><I size={18} aria-hidden /><span>{n}</span></NavLink>)}</nav>
     <div className="side-foot"><InstallButton look="quiet" />
       <div className="row"><button className="me" onClick={mine}><Avatar p={me} /><span>{me.name}</span></button>
         <IconBtn icon={dark ? Sun : Moon} label={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => setTheme(dark ? 'light' : 'dark')} /></div></div>{menu}
