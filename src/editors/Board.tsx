@@ -38,7 +38,7 @@ function Canvas({ c, item, bar, edit }: { c: Collab; item: Item; bar: HTMLElemen
   const [S, setS] = useState<Settings>(() => { try { return { ...DEF, ...JSON.parse(store.get('board') ?? '{}') } } catch { return DEF } }), save = (v: Partial<Settings>) => setS(o => { const n = { ...o, ...v }; store.set('board', JSON.stringify(n)); return n })
   const [tool, setTool_] = useState<Tool>(edit ? 'brush' : 'hand'), [sel, setSel] = useState<Set<string>>(new Set()), [editing, setEditing] = useState<Shape | null>(null), [active, setActive] = useState('base'), [, tick] = useState(0), [zoomPct, setZoomPct] = useState(100), [panel, setPanel] = useState(() => edit && innerWidth > 1100 && store.get('board-panel') !== '0'), [tab, setTab] = useState('layers'), [sym, setSym] = useState<Sym>('off'), [focus, setFocus] = useState(false), [help, setHelp] = useState(false), [penSeen, setPenSeen] = useState(store.get('pen') === '1')
   const cam = useRef<Cam>({ x: 0, y: 0, z: 1 }), live = useRef(new Map<string, Shape>()), rub = useRef<{ cuts: Cut[]; layers: Set<string> } | null>(null), gone = useRef(new Set<string>()), drag = useRef<Drag | null>(null), pts = useRef(new Map<number, Pt>()), mar = useRef<number[] | null>(null), guides = useRef<number[][]>([]), polyPts = useRef<Pt[]>([]), hover = useRef<Pt>([0, 0]), symAt = useRef<Pt>([0, 0]), raf = useRef(0), space = useRef(false), tap = useRef({ t: 0, x: 0, y: 0 }), gest = useRef({ t: 0, max: 0, moved: false }), penAt = useRef(0), hold = useRef<any>(0), spin = useRef(0)
-  const all = useRef<Shape[]>([]), by = useRef(new Map<string, Shape[]>()), vers = useRef(new Map<string, number>()), layers = useRef<Layer[]>([BASE]), moving = useRef(false), idle = useRef<any>(0), comp = useRef<{ c: HTMLCanvasElement; cam: Cam | null; cost: number }>({ c: canvas(1, 1), cam: null, cost: 0 })
+  const all = useRef<Shape[]>([]), by = useRef(new Map<string, Shape[]>()), vers = useRef(new Map<string, number>()), layers = useRef<Layer[]>([BASE]), moving = useRef(false), idle = useRef<any>(0), comp = useRef<{ c: HTMLCanvasElement; cam: Cam | null; cost: number; part?: boolean }>({ c: canvas(1, 1), cam: null, cost: 0 })
   const R = useMemo(() => new Renderer(() => draw()), []) // eslint-disable-line
   const layerOf = (s: Shape) => s.layer && layers.current.some(l => l.id === s.layer) ? s.layer : layers.current[0].id
   const refresh = () => {
@@ -63,18 +63,24 @@ function Canvas({ c, item, bar, edit }: { c: Collab; item: Item; bar: HTMLElemen
   const render = () => {
     const el = cv.current; if (!el) return
     const { sel, editing, S, sym, tool, paper, ink } = st.current, d = Math.min(devicePixelRatio || 1, 2), W = Math.round(el.clientWidth * d), H = Math.round(el.clientHeight * d), k = cam.current, g = el.getContext('2d')!, o = comp.current; if (!W || !H) return
-    if (el.width !== W || el.height !== H) { el.width = W; el.height = H; o.c.width = W; o.c.height = H; o.cam = null }
+    // The picture reaches well past the screen, so moving shows what is already there. It is drawn again only when the view leaves it.
+    const n = layers.current.length, f = n < 4 ? .3 : n < 9 ? .18 : .1, X = Math.round(W * f), Y = Math.round(H * f), CW = W + 2 * X, CH = H + 2 * Y
+    if (el.width !== W || el.height !== H) { el.width = W; el.height = H; o.cam = null } if (o.c.width !== CW || o.c.height !== CH) { o.c.width = CW; o.c.height = CH; o.cam = null }
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.setLineDash([]) // never inherit a dashed or faded state from the last frame
-    if (moving.current && o.cam && o.cost > 9) { const r = k.z / o.cam.z; g.fillStyle = paper; g.fillRect(0, 0, W, H); g.drawImage(o.c, (k.x - o.cam.x * r) * d, (k.y - o.cam.y * r) * d, W * r, H * r) }
-    else {
-      const t0 = performance.now(), q = o.c.getContext('2d')!; q.setTransform(1, 0, 0, 1, 0, 0); q.globalAlpha = 1; q.globalCompositeOperation = 'source-over'; q.fillStyle = paper; q.fillRect(0, 0, W, H); grid(q, W, H, d, S.grid, ink)
+    const fill = (k: Cam, all: boolean) => {
+      const t0 = performance.now(), q = o.c.getContext('2d')!, only = { x: X, y: Y, w: W, h: H }; q.save(); q.setTransform(1, 0, 0, 1, 0, 0); if (!all) { q.beginPath(); q.rect(X, Y, W, H); q.clip() } q.globalAlpha = 1; q.globalCompositeOperation = 'source-over'; q.fillStyle = paper; q.fillRect(0, 0, CW, CH); const at = { x: k.x + X / d, y: k.y + Y / d, z: k.z }; grid(q, CW, CH, d, S.grid, ink, at)
       const m = new Map<string, { add?: Shape[]; erase?: Cut[] }>(), hide = new Set([...live.current.keys(), ...gone.current, ...(editing ? [editing.id] : [])])
       for (const s of live.current.values()) { const id = layerOf(s), e = m.get(id) ?? {}; (e.add ??= []).push(s); m.set(id, e) }
       if (editing?.type === 'note') { const id = layerOf(editing), e = m.get(id) ?? {}; (e.add ??= []).push({ ...editing, text: '' }); m.set(id, e) }
       if (rub.current) for (const id of rub.current.layers) m.set(id, { ...m.get(id), erase: rub.current.cuts })
-      R.compose(q, W, H, { x: k.x * d, y: k.y * d, z: k.z * d }, layers.current, l => { const a = by.current.get(l.id) ?? []; return hide.size && a.some(s => hide.has(s.id)) ? a.filter(s => !hide.has(s.id)) : a }, ink, m)
-      o.cam = { ...k }; if (!live.current.size && !rub.current) o.cost = Math.max(performance.now() - t0, o.cost * .8); g.drawImage(o.c, 0, 0)
+      R.compose(q, CW, CH, { x: at.x * d, y: at.y * d, z: k.z * d }, layers.current, l => { const a = by.current.get(l.id) ?? []; return hide.size && a.some(s => hide.has(s.id)) ? a.filter(s => !hide.has(s.id)) : a }, ink, m, '', all ? undefined : only)
+      q.restore(); o.cam = { ...k }; o.part = !all; if (!live.current.size && !rub.current) o.cost = Math.max(performance.now() - t0, o.cost * .8)
     }
+    if (moving.current && o.cam && o.cost > 9) {
+      if (o.part) fill(o.cam, true) // the parts past the edge were skipped while nothing moved
+      const place = () => { const r = k.z / o.cam!.z; return [(k.x - o.cam!.x * r) * d - X * r, (k.y - o.cam!.y * r) * d - Y * r, CW * r, CH * r] }; let q = place()
+      if (q[0] > 0 || q[1] > 0 || q[0] + q[2] < W || q[1] + q[3] < H) { fill(k, true); q = place() } g.drawImage(o.c, q[0], q[1], q[2], q[3])
+    } else { fill(k, false); g.drawImage(o.c, X, Y, W, H, 0, 0, W, H) }
     // tools on top of the picture
     g.save(); g.setTransform(d * k.z, 0, 0, d * k.z, d * k.x, d * k.y); const css = getComputedStyle(document.documentElement), fc = css.getPropertyValue('--focus'), px = 1 / k.z; g.strokeStyle = fc; g.lineWidth = 1.5 * px
     const vx = -k.x * px, vy = -k.y * px, vw = W / d * px, vh = H / d * px, dash = (a: number[], f: () => void) => { g.save(); g.setLineDash(a.map(n => n * px)); f(); g.restore() }, line = (p: number[][], close = false) => { g.beginPath(); p.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); if (close) g.closePath(); g.stroke() }, knob = (x: number, y: number) => { g.beginPath(); g.arc(x, y, 5.5 * px, 0, 7); g.fillStyle = '#fff'; g.fill(); g.stroke() }
@@ -88,9 +94,9 @@ function Canvas({ c, item, bar, edit }: { c: Collab; item: Item; bar: HTMLElemen
     if (dr?.moved && (dr.kind === 'shape' || dr.kind === 'size' || dr.kind === 'rot')) { const s = [...live.current.values()][0]; if (s) { const t = dr.kind === 'rot' ? `${Math.round((s.rot ?? 0) * 180 / Math.PI) % 360}°` : isLine(s) ? `${Math.round(Math.hypot(s.w, s.h))}` : `${Math.round(Math.abs(s.w))} × ${Math.round(Math.abs(s.h))}`, b = bounds([...live.current.values()]); g.font = `600 ${12 * px}px "Figtree Variable",sans-serif`; const w = g.measureText(t).width + 14 * px, x = b.x + b.w / 2 - w / 2, y = b.y + b.h + 14 * px; g.fillStyle = fc; g.beginPath(); g.roundRect(x, y, w, 22 * px, 5 * px); g.fill(); g.fillStyle = dark ? '#0f2229' : '#fff'; g.textBaseline = 'middle'; g.fillText(t, x + 7 * px, y + 11.5 * px) } }
     g.restore()
   }
-  const grid = (q: CanvasRenderingContext2D, W: number, H: number, d: number, kind: string, ink: string) => {
+  const grid = (q: CanvasRenderingContext2D, W: number, H: number, d: number, kind: string, ink: string, k: Cam) => {
     if (kind === 'none') return
-    const k = cam.current; let u = 20 * k.z * d; while (u < 14 * d) u *= 2; while (u > 56 * d) u /= 2; const ox = ((k.x * d % u) + u) % u, oy = ((k.y * d % u) + u) % u
+    let u = 20 * k.z * d; while (u < 14 * d) u *= 2; while (u > 56 * d) u /= 2; const ox = ((k.x * d % u) + u) % u, oy = ((k.y * d % u) + u) % u
     q.save(); q.globalAlpha = kind === 'dots' ? .2 : .1; q.fillStyle = q.strokeStyle = ink; q.lineWidth = d
     if (kind === 'dots') { const r = 1.5 * d; for (let x = ox; x < W; x += u) for (let y = oy; y < H; y += u) q.fillRect(x - r / 2, y - r / 2, r, r) }
     else if (kind === 'lines') { q.beginPath(); for (let x = ox; x < W; x += u) { q.moveTo(x, 0); q.lineTo(x, H) } for (let y = oy; y < H; y += u) { q.moveTo(0, y); q.lineTo(W, y) } q.stroke() }
