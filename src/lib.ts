@@ -130,7 +130,7 @@ export async function uploadItem(projectId: string, parentId: string | null, fil
 export async function duplicate(it: Item, siblings: Item[]) {
   const dot = it.type === 'file' ? it.name.lastIndexOf('.') : -1, stem = dot > 0 ? it.name.slice(0, dot) : it.name, ext = dot > 0 ? it.name.slice(dot) : ''
   let name = `${stem} copy${ext}`; for (let i = 2; siblings.some(s => s.name === name); i++) name = `${stem} copy ${i}${ext}`
-  const id = crypto.randomUUID(), base = { id, project_id: it.project_id, parent_id: it.parent_id, type: it.type, name: name.slice(0, 200) }
+  const id = crypto.randomUUID(), base = { id, project_id: it.project_id, parent_id: it.parent_id, type: it.type, name: name.slice(0, 200), mime: it.mime }
   if (it.type === 'file') {
     const path = `${it.project_id}/${id}/${it.storage_path!.split('/').pop()}`
     must(await sb.storage.from('files').copy(it.storage_path!, path))
@@ -169,7 +169,7 @@ const BY_EXT: [RegExp, Kind][] = [[/^(xlsx|xlsm|xltx|xltm|xls|xlsb|xlt|xlw|ods|o
 export const byExt = (n: string): Kind | undefined => BY_EXT.find(([r]) => r.test(ext(n)))?.[1]
 export function kindOf(i: Pick<Item, 'type' | 'mime' | 'name'>): Kind {
   if (i.type !== 'file') return i.type
-  const m = i.mime && i.mime !== 'application/octet-stream' ? i.mime : guessMime(i.name)
+  const b = i.mime?.split(';')[0], m = b && b !== 'application/octet-stream' ? b : guessMime(i.name)
   if (/\.(ts|tsx)$/i.test(i.name)) return 'text' // browsers call TypeScript "video/mp2t"
   const k = byExt(i.name); if (k) return k
   if (/photoshop/.test(m) || /\.ps[db]$/i.test(i.name)) return 'photo'
@@ -180,6 +180,15 @@ export function kindOf(i: Pick<Item, 'type' | 'mime' | 'name'>): Kind {
   if (m.startsWith('text/') || CODE.test(ext(i.name))) return 'text'
   return 'other'
 }
+
+// ---- how an item looks ----
+/** Icon, color, labels and a note travel with the item, as extra parts after its file type: "text/plain; icon=Star; color=2d70b3". */
+export type Looks = { icon?: string; color?: string; tags?: string[]; note?: string; pic?: string }
+export const baseMime = (m: string | null | undefined) => (m ?? '').split(';')[0].trim()
+export function looksOf(i: { mime: string | null }): Looks { const o: Looks = {}; if (!i.mime?.includes(';')) return o; for (const p of i.mime.split(';').slice(1)) { const [k, v = ''] = p.trim().split('='); let t = v; try { t = decodeURIComponent(v) } catch { continue } if (k === 'icon') o.icon = t; else if (k === 'color' && /^[0-9a-f]{6}$/i.test(t)) o.color = '#' + t; else if (k === 'tags') o.tags = t.split('\n').filter(Boolean); else if (k === 'note') o.note = t; else if (k === 'pic' && /^data:image\/(webp|png|jpeg);base64,[\w+/=]+$/.test(t)) o.pic = t } return o }
+export const withLooks = (mime: string | null | undefined, l: Looks, type: ItemType = 'file'): string | null => { const e = [l.icon && ['icon', l.icon], l.color && ['color', l.color.slice(1)], l.tags?.length && ['tags', l.tags.join('\n')], l.note && ['note', l.note], l.pic && ['pic', l.pic]].filter(Boolean) as [string, string][], b = baseMime(mime) || (type === 'folder' ? 'inode/directory' : type === 'file' ? 'application/octet-stream' : 'text/x-hangar'); return e.length ? b + e.map(([k, v]) => `; ${k}=${encodeURIComponent(v)}`).join('') : type === 'file' ? b : null }
+/** A new file type for a saved file, keeping its icon and labels. */
+export const keepLooks = (mime: string, was: string | null | undefined) => withLooks(mime, looksOf({ mime: was ?? null })) ?? mime
 
 // ---- formatting ----
 export const bytes = (n: number) => { const u = ['B', 'KB', 'MB', 'GB']; let i = 0; while (n >= 1000 && i < 3) { n /= 1000; i++ } return `${i && n < 10 ? n.toFixed(1) : Math.round(n)} ${u[i]}` }
