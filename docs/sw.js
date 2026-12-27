@@ -20,7 +20,7 @@ self.addEventListener('fetch', e => {
       try { const r = await fetch(BASE, { cache: 'no-cache' }); if (r.ok) await c.put(BASE, r.clone()); return r }
       catch { return (await c.match(BASE)) || Response.error() }
     })())
-  } else if (u.pathname.startsWith(BASE + 'assets/')) {
+  } else if (u.pathname.startsWith(BASE + 'assets/') || u.pathname.startsWith(BASE + 'ocr/') && !u.pathname.endsWith('.gz')) {
     e.respondWith((async () => {
       const c = await caches.open(CACHE), hit = await c.match(e.request)
       if (hit) return hit

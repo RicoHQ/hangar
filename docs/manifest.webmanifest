@@ -1,6 +1,10 @@
 { "id": "/hangar/", "name": "Hangar", "short_name": "Hangar", "description": "A shared workspace for team projects.",
   "start_url": "/hangar/", "scope": "/hangar/", "display": "standalone", "background_color": "#12303b", "theme_color": "#12303b",
   "categories": ["productivity"],
+  "shortcuts": [
+    { "name": "Scan a document", "url": "/hangar/scan", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Calculator", "url": "/hangar/calculator", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Math solver", "url": "/hangar/solver", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] } ],
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
