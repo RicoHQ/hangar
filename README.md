@@ -4,6 +4,9 @@ A shared workspace for team projects, at https://ricohq.github.io/hangar/
 
 - Projects with invite links and four roles (owner, admin, can edit, can view)
 - File manager: six views, sorting, grouping, filters, labels, notes, custom icons and colors, quick look, bulk rename, exact-copy finder, trash and restore
+- Document scanner: finds the page with the camera, takes the photo by itself, straightens it, clears shadows, reads the text (67 languages, on the device) and saves a searchable PDF, Word, text or pictures
+- Scientific calculator: exact answers, integrals, complex numbers, equations, matrices, vectors, statistics, distributions, binary and hex, tables, units and constants
+- Math solver: works out equations, systems, inequalities, derivatives, integrals, limits, matrices and word problems step by step
 - Merge files: several files into one PDF, workbook, list, deck, document, database, graph, picture, sound, video, text file or zip
 - Word documents (.docx, .odt, .rtf): pages, styles, lists, tables, comments, suggested changes, compare, contents list, letters from a list, PDF
 - PDFs: mark up, fill in, sign, add text and pictures, reorder, split, merge, watermark, number, black out for good
@@ -28,7 +31,7 @@ It lives in `src/photo` and loads only when someone opens a picture in it. The c
 
 ## The other editors
 
-Each lives in its own folder in `src` and loads only when a file needs it: `word`, `pdf`, `sheet`, `slides`, `db`, `graph`, `code`, `view` (viewers) and `tools` (merging and cutting). Files stay in their own format. Office files are kept as the original package, and only the parts that changed are rewritten. When two people save the same file, `office/file.ts` merges their changes.
+Each lives in its own folder in `src` and loads only when a file needs it: `word`, `pdf`, `sheet`, `slides`, `db`, `graph`, `code`, `view` (viewers) `tools` (merging and cutting), `math` (the solver and calculator, with their own exact algebra engine) and `scan` (page finding, clean-up and text recognition with Tesseract). Files stay in their own format. Office files are kept as the original package, and only the parts that changed are rewritten. When two people save the same file, `office/file.ts` merges their changes.
 
 ## Work on it
 
