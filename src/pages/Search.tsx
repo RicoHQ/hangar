@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ListTodo } from 'lucide-react'
 import { kindOf, sb, type Item, type Task } from '../lib'
-import { KindIcon, Modal } from '../ui'
+import { Modal } from '../ui'
+import { ItemIcon } from '../look'
 import { useApp } from '../App'
 
 export function SearchBox({ onClose }: { onClose: () => void }) {
@@ -21,7 +22,7 @@ export function SearchBox({ onClose }: { onClose: () => void }) {
   const name = (id: string) => projects.find(p => p.id === id)?.name
   const rows = [
     ...projects.filter(p => p.name.toLowerCase().includes(term.toLowerCase())).slice(0, 6).map(p => ({ key: p.id, icon: <i className="dot" style={{ background: p.color }} />, text: p.name, sub: 'Project', to: `/p/${p.id}` })),
-    ...(term ? hit.items : []).map(i => ({ key: i.id, icon: <KindIcon kind={kindOf(i)} size={18} />, text: i.name, sub: name(i.project_id), to: i.type === 'folder' ? `/p/${i.project_id}/files?in=${i.id}` : `/p/${i.project_id}/item/${i.id}` })),
+    ...(term ? hit.items : []).map(i => ({ key: i.id, icon: <ItemIcon it={i} size={18} />, text: i.name, sub: name(i.project_id), to: i.type === 'folder' ? `/p/${i.project_id}/files?in=${i.id}` : `/p/${i.project_id}/item/${i.id}` })),
     ...(term ? hit.tasks : []).map(t => ({ key: t.id, icon: <ListTodo size={18} />, text: t.title, sub: name(t.project_id), to: `/p/${t.project_id}/tasks?task=${t.id}` }))]
   const open = (to: string) => { onClose(); go(to) }
   return <Modal title="Search" onClose={onClose}><input autoFocus type="search" placeholder="Projects, files, docs, boards, tasks" aria-label="Search everything" value={q} onChange={e => { setQ(e.target.value); setSel(0) }} dir="auto"

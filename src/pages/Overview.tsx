@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Settings, Upload, UserPlus } from 'lucide-react'
 import { ago, bytes, day, kindOf, must, sb, today, useLive, useLoad, type Activity } from '../lib'
-import { Avatar, Btn, KindIcon } from '../ui'
+import { Avatar, Btn } from '../ui'
+import { ItemIcon } from '../look'
 import { useApp } from '../App'
 import { useProject } from './Project'
 import { useCovers } from '../cover'
@@ -21,7 +22,7 @@ export function Overview() {
       {tasks.length > 0 && <div className="progress"><progress max={tasks.length} value={done} aria-label="Tasks finished" /><span>{done} of {tasks.length} tasks finished</span></div>}
       <div className="row">{canEdit && <NewButton parent={null} />}{canAdmin && <Link className="btn plain" to={`/p/${p.id}/team`}><UserPlus size={18} aria-hidden />Invite people</Link>}{canAdmin && <Btn icon={Settings} onClick={() => setEdit(true)}>Settings</Btn>}</div></div></section>
     <div className="two"><div>
-      <section><h2>Recent files</h2>{!recent.length && <p className="dim"><Upload size={16} /> Nothing here yet.</p>}<ul className="list">{recent.map(i => <li key={i.id}><Link to={`/p/${p.id}/item/${i.id}`}><KindIcon kind={kindOf(i)} size={20} /><span className="grow" dir="auto">{i.name}</span><small className="dim">{ago(i.updated_at)}</small></Link></li>)}</ul></section>
+      <section><h2>Recent files</h2>{!recent.length && <p className="dim"><Upload size={16} /> Nothing here yet.</p>}<ul className="list">{recent.map(i => <li key={i.id}><Link to={`/p/${p.id}/item/${i.id}`}><ItemIcon it={i} size={20} /><span className="grow" dir="auto">{i.name}</span><small className="dim">{ago(i.updated_at)}</small></Link></li>)}</ul></section>
       {next.length > 0 && <section><h2>Due next</h2><ul className="list">{next.map(t => <li key={t.id}><Link to={`/p/${p.id}/tasks?task=${t.id}`}><span className={`prio ${t.priority}`} /><span className="grow" dir="auto">{t.title}</span><span className={`due ${t.due_date! < today() ? 'late' : ''}`}>{day(t.due_date!)}</span>{t.assignee && <Avatar p={person(t.assignee)} size={24} />}</Link></li>)}</ul></section>}</div>
       <section><h2>What's been happening</h2><ul className="feed">{log.data?.map(a => <li key={a.id}><Avatar p={person(a.user_id)} size={28} /><span><strong>{person(a.user_id)?.name ?? 'Former member'}</strong> {a.verb} {a.item_id && live.some(i => i.id === a.item_id && i.type !== 'folder') ? <Link to={`/p/${p.id}/item/${a.item_id}`} dir="auto">{a.subject}</Link> : <bdi>{a.subject}</bdi>}<small>{ago(a.created_at)}</small></span></li>)}</ul></section></div>
     {edit && <ProjectForm project={p} onClose={() => setEdit(false)} onDone={() => { setEdit(false); reload(); app.reload() }} />}</div>
