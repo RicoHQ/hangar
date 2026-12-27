@@ -79,18 +79,19 @@ export class Renderer {
     const T = g.getTransform(), scale = Math.hypot(T.a, T.b), place = (q: G) => { if (s.rot) { const [cx, cy] = mid(s); q.translate(cx, cy); q.rotate(s.rot); q.translate(-cx, -cy) } q.translate(s.x, s.y) }, op = s.opacity ?? 1, gr = isStroke(s) && s.brush ? GRAIN[s.brush] : undefined, fe = isStroke(s) ? feather(s) : 0
     if (!fe && !s.cuts?.length && !gr && (op === 1 || (isStroke(s) ? !MULTI.has(s.brush ?? '') : s.type === 'image' || s.type === 'text' || isLine(s) && s.type === 'line'))) { g.save(); g.globalAlpha *= op; place(g); this.draw(g, s, ink, scale); g.restore(); return }
     // finish the shape on a side canvas first, so grain, transparency and erased parts affect only this shape
-    const W = g.canvas.width, H = g.canvas.height, b = bounds([s], true), x = Math.max(0, Math.floor(b.x * T.a + T.e) - 2), y = Math.max(0, Math.floor(b.y * T.d + T.f) - 2), x2 = Math.min(W, Math.ceil((b.x + b.w) * T.a + T.e) + 2), y2 = Math.min(H, Math.ceil((b.y + b.h) * T.d + T.f) + 2), w = x2 - x, h = y2 - y
+    // soft edges need what lies just past the edge too, so the side canvas is a little bigger than the picture
+    const m = Math.min(400, Math.ceil(Math.max(fe, ...(s.cuts ?? []).map(c => (1 - (c.hard ?? 1)) * c.size)) * scale)), W = g.canvas.width + 2 * m, H = g.canvas.height + 2 * m, A = new DOMMatrix([T.a, T.b, T.c, T.d, T.e + m, T.f + m]), b = bounds([s], true), x = Math.max(0, Math.floor(b.x * T.a + A.e) - 2), y = Math.max(0, Math.floor(b.y * T.d + A.f) - 2), x2 = Math.min(W, Math.ceil((b.x + b.w) * T.a + A.e) + 2), y2 = Math.min(H, Math.ceil((b.y + b.h) * T.d + A.f) + 2), w = x2 - x, h = y2 - y
     if (w <= 0 || h <= 0) return
     const c = this.scratch; if (c.width < W || c.height < H) { c.width = Math.max(W, c.width); c.height = Math.max(H, c.height) }
-    const q = c.getContext('2d')!; q.save(); q.setTransform(1, 0, 0, 1, 0, 0); q.beginPath(); q.rect(x, y, w, h); q.clip(); q.clearRect(x, y, w, h); q.setTransform(T); place(q)
+    const q = c.getContext('2d')!; q.save(); q.setTransform(1, 0, 0, 1, 0, 0); q.beginPath(); q.rect(x, y, w, h); q.clip(); q.clearRect(x, y, w, h); q.setTransform(A); place(q)
     if (fe) { // the core on one canvas, then its blurred copy
       let n = this.thin.get(s); if (!n) this.thin.set(s, n = { ...s, size: s.size - fe }); const e = this.side; if (e.width < W || e.height < H) { e.width = Math.max(W, e.width); e.height = Math.max(H, e.height) }
-      const u = e.getContext('2d')!; u.save(); u.setTransform(1, 0, 0, 1, 0, 0); u.beginPath(); u.rect(x, y, w, h); u.clip(); u.clearRect(x, y, w, h); u.setTransform(T); place(u); this.draw(u, n, ink, scale); u.restore()
+      const u = e.getContext('2d')!; u.save(); u.setTransform(1, 0, 0, 1, 0, 0); u.beginPath(); u.rect(x, y, w, h); u.clip(); u.clearRect(x, y, w, h); u.setTransform(A); place(u); this.draw(u, n, ink, scale); u.restore()
       q.save(); q.setTransform(1, 0, 0, 1, 0, 0); softly(q, fe / 2 * scale, () => q.drawImage(e, x, y, w, h, x, y, w, h), s.color === 'auto' ? ink : s.color); q.restore()
     } else { q.save(); this.draw(q, s, ink, scale); q.restore() }
-    if (gr) { q.save(); q.globalCompositeOperation = 'destination-in'; const p = q.createPattern(grain(gr), 'repeat')!, k = gr === 'fine' ? .8 : .55; p.setTransform(new DOMMatrix([k, 0, 0, k, 0, 0])); q.fillStyle = p; const m = s.size * 4 + 4; q.fillRect(-m, -m, s.w + m * 2, s.h + m * 2); q.restore() }
+    if (gr) { q.save(); q.globalCompositeOperation = 'destination-in'; const p = q.createPattern(grain(gr), 'repeat')!, k = gr === 'fine' ? .8 : .55; p.setTransform(new DOMMatrix([k, 0, 0, k, 0, 0])); q.fillStyle = p; const r = s.size * 4 + 4; q.fillRect(-r, -r, s.w + r * 2, s.h + r * 2); q.restore() }
     for (const e of s.cuts ?? []) drawCut(q, e)
-    q.restore(); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha *= op; g.drawImage(c, x, y, w, h, x, y, w, h); g.restore()
+    q.restore(); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha *= op; g.drawImage(c, x, y, w, h, x - m, y - m, w, h); g.restore()
   }
   private layerPic(id: string, list: Shape[], W: number, H: number, cam: Cam, ink: string) {
     const key = [W, H, cam.x, cam.y, cam.z, ink, this.ver].join(); let e = this.cache.get(id)
@@ -100,20 +101,21 @@ export class Renderer {
     g.setTransform(1, 0, 0, 1, 0, 0); e.key = key; e.list = list; return e.c
   }
   /** Blend all layers onto the context. cam is in device pixels. */
-  compose(g: G, W: number, H: number, cam: Cam, layers: Layer[], list: (l: Layer) => Shape[], ink: string, live?: Map<string, Live>, id = '') {
+  compose(g: G, W: number, H: number, cam: Cam, layers: Layer[], list: (l: Layer) => Shape[], ink: string, live?: Map<string, Live>, id = '', only?: Box) {
+    const cut = (q: G) => { if (only) { q.beginPath(); q.rect(only.x, only.y, only.w, only.h); q.clip() } }
     for (const k of this.cache.keys()) if (k.startsWith(id) && !layers.some(l => id + l.id === k)) this.cache.delete(k)
     let below: HTMLCanvasElement | null = null
     for (const l of layers) {
       if (l.hidden) { if (!l.clip) below = null; continue }
       let c = this.layerPic(id + l.id, list(l), W, H, cam, ink); const v = live?.get(l.id)
       if (v || (l.clip && layers[0] !== l)) {
-        const t = this.tmp[l.clip ? 1 : 0], q = t.getContext('2d')!; if (t.width !== W || t.height !== H) { t.width = W; t.height = H } q.setTransform(1, 0, 0, 1, 0, 0); q.globalCompositeOperation = 'copy'; q.drawImage(c, 0, 0); q.globalCompositeOperation = 'source-over'
+        const t = this.tmp[l.clip ? 1 : 0], q = t.getContext('2d')!; if (t.width !== W || t.height !== H) { t.width = W; t.height = H } q.save(); q.setTransform(1, 0, 0, 1, 0, 0); cut(q); q.globalCompositeOperation = 'copy'; q.drawImage(c, 0, 0); q.globalCompositeOperation = 'source-over'
         q.save(); q.setTransform(cam.z, 0, 0, cam.z, cam.x, cam.y); for (const s of v?.add ?? []) this.paint(q, s, ink); for (const e of v?.erase ?? []) drawCut(q, e); q.restore()
-        if (l.clip && layers[0] !== l) { if (!below) continue; q.globalCompositeOperation = 'destination-in'; q.drawImage(below, 0, 0); q.globalCompositeOperation = 'source-over' }
-        c = t
+        if (l.clip && layers[0] !== l) { if (!below) { q.restore(); continue } q.globalCompositeOperation = 'destination-in'; q.drawImage(below, 0, 0); q.globalCompositeOperation = 'source-over' }
+        q.restore(); c = t
       }
       if (!l.clip || layers[0] === l) below = c
-      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = l.opacity; g.globalCompositeOperation = l.blend as GlobalCompositeOperation; g.drawImage(c, 0, 0); g.restore()
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); cut(g); g.globalAlpha = l.opacity; g.globalCompositeOperation = l.blend as GlobalCompositeOperation; g.drawImage(c, 0, 0); g.restore()
     }
   }
   /** Render an area of the board to its own picture, for export, filling, color picking and thumbnails. */
