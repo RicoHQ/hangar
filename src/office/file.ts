@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { fileUrl, forgetUrl, guessMime, must, sb, store, uploadItem, type Item, type Profile } from '../lib'
+import { fileUrl, forgetUrl, guessMime, must, sb, store, uploadItem, type Item, type Profile, keepLooks } from '../lib'
 import { confirmDo, oops, toast } from '../ui'
 import { useApp } from '../App'
 import { useProject } from '../pages/Project'
@@ -11,7 +11,7 @@ export type Kit<T> = {
   dirty(t: T): boolean; mark(t: T): void; watch(t: T, f: () => void): () => void
   /** Bring the difference between two versions into the open document. Returns how many changes came in, and where both people changed the same thing. */
   merge?(t: T, base: T, theirs: T): { n: number; clash: string[] }
-  /** The name to save under, when the opened type can only be read. */ name?(n: string): string
+  /** The name to save under, when the opened type can only be read. */ name?(n: string, t?: T): string
 }
 type Stash = { t: any; base: Uint8Array; at: string; path: string }
 const stash = new Map<string, Stash>()
@@ -45,11 +45,11 @@ export function useFile<T>(item: Item, kit: Kit<T>) {
   const save = useCallback(async (): Promise<boolean> => {
     const r = ref.current, k = K.current; if (!r || busyR.current) return false; if (!canEdit) { toast('You can look at this project but not change it.'); return false }
     busyR.current = true; setBusy(true); try {
-      const row = must(await sb.from('items').select('updated_at,storage_path,updated_by').eq('id', item.id).single()) as any
+      const row = must(await sb.from('items').select('updated_at,storage_path,updated_by,mime').eq('id', item.id).single()) as any
       if (row.updated_at !== r.at && !await pull(row)) { if (!await confirmDo('Someone else saved this file', 'It changed after you opened it. Saving now replaces their version with yours.', 'Save mine')) return false; r.path = row.storage_path }
-      const name = k.name?.(item.name) ?? item.name, b = await k.write(r.t, name), mime = guessMime(name)
+      const name = k.name?.(item.name, r.t) ?? item.name, b = await k.write(r.t, name), mime = guessMime(name)
       if (name !== item.name) { const n = await uploadItem(project.id, item.parent_id, new Blob([b as BlobPart], { type: mime }), name); k.mark(r.t); stash.set(n.id, { t: r.t, base: b, at: n.updated_at, path: n.storage_path! }); ref.current = null; idb('readwrite', q => q.delete(item.id)); toast(`Saved as ${name}. The original file is unchanged.`); await reload(); nav(`/p/${project.id}/item/${n.id}`, { replace: true }); return true }
-      must(await sb.storage.from('files').update(row.storage_path, new Blob([b as BlobPart], { type: mime }), { contentType: mime, upsert: true })); const u = must(await sb.from('items').update({ size: b.length, mime }).eq('id', item.id).select('updated_at').single()) as any
+      must(await sb.storage.from('files').update(row.storage_path, new Blob([b as BlobPart], { type: mime }), { contentType: mime, upsert: true })); const u = must(await sb.from('items').update({ size: b.length, mime: keepLooks(mime, row.mime) }).eq('id', item.id).select('updated_at').single()) as any
       r.at = u.updated_at; r.base = b; r.path = row.storage_path; delete (r as any).draft; forgetUrl(row.storage_path); k.mark(r.t); idb('readwrite', q => q.delete(item.id)); toast('Saved'); reload(); return true
     } catch (e) { oops(e); return false } finally { busyR.current = false; setBusy(false) } }, [item.id, item.name, canEdit])
   return { t, err, dirty, busy, save, canEdit, base: ref.current?.base }
