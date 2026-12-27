@@ -4,7 +4,7 @@ import { CalendarDays, Plus, Search, SlidersHorizontal } from 'lucide-react'
 import { ago, COLORS, day, kindOf, must, sb, store, today, useLive, useLoad, type Item, type Profile, type Project, type Task } from '../lib'
 import { Avatar, Btn, Empty, IconBtn, Modal, oops, Swatches, toast, useMenu } from '../ui'
 import { ItemIcon } from '../look'
-import { useApp } from '../App'
+import { TOOLS, useApp } from '../App'
 import { CoverPick, setCover, useCovers } from '../cover'
 
 /** The project's hangar door. Lifts when you point at it. */
@@ -28,6 +28,7 @@ export function Home() {
   if (!projects.length) return <div className="page"><Empty title={`Welcome, ${me.name.split(' ')[0]}`} text="Open a project to store files, write docs, sketch on whiteboards, edit photos and plan tasks. Then share its invite link with your team."><Btn look="main" icon={Plus} onClick={newProject}>New project</Btn></Empty></div>
   return <div className="page home">
     <header className="page-head"><h1>Projects</h1><div className="row"><Btn className="only-small" icon={Search} onClick={search}>Search</Btn><IconBtn icon={SlidersHorizontal} label="Arrange projects" onClick={e => open(e, [...([['small', 'Small cards'], ['large', 'Large cards'], ['list', 'List']] as const).map(([k, n]) => ({ label: n, on: v.look === k, run: () => setV({ look: k }) })), '-', ...([['updated', 'Changed lately first'], ['name', 'By name'], ['due', 'By due date'], ['created', 'Newest first']] as const).map(([k, n]) => ({ label: n, on: v.sort === k, run: () => setV({ sort: k }) })), '-', ...([['', 'All projects'], ['active', 'Only active'], ['paused', 'Only paused'], ['done', 'Only finished']] as const).map(([k, n]) => ({ label: n, on: v.only === k, run: () => setV({ only: k }) }))])} />{menu}<Btn look="main" icon={Plus} onClick={newProject}>New project</Btn></div></header>
+    <div className="tool-row only-small">{TOOLS.map(([to, n, I]) => <Link key={to} to={to}><I size={21} aria-hidden /><span>{n}</span></Link>)}</div>
     <div className={`bays b-${v.look}`}>{list.map(p => { const team = x.data?.members.filter(m => m.project_id === p.id) ?? []; return <Link key={p.id} to={`/p/${p.id}`} className="bay">
       <Door name={p.name} color={p.color} cover={cover(p.id)} /><strong dir="auto">{p.name}</strong>
       <span className="bay-foot"><span className="dim">{p.status !== 'active' ? STATUS[p.status] : p.due_date ? `Due ${day(p.due_date)}` : 'Active'}</span><span className="stack">{team.slice(0, 4).map(m => <Avatar key={m.profile.id} p={m.profile} size={24} />)}{team.length > 4 && <small>+{team.length - 4}</small>}</span></span></Link> })}{!list.length && <p className="dim">No {v.only === 'done' ? 'finished' : v.only} projects. <button className="link" onClick={() => setV({ only: '' })}>Show all</button></p>}</div>
