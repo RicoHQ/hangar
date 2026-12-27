@@ -1,12 +1,12 @@
 // Whiteboard data and geometry. Everything on a board is a shape that lives on a layer.
-export type Cut = { pts: number[][]; size: number; soft?: boolean; op?: number }
+export type Cut = { pts: number[][]; size: number; soft?: boolean; op?: number; hard?: number }
 export type Adjust = { b?: number; c?: number; s?: number; h?: number; blur?: number; sepia?: boolean; invert?: boolean }
 export type Shape = {
   id: string; z: number; type: string; layer?: string; group?: string; locked?: boolean
   x: number; y: number; w: number; h: number; rot?: number
   color: string; size: number; opacity?: number; style?: 'dash' | 'dot'; noStroke?: boolean; r?: number
   fill?: string; fillA?: number; fill2?: string; grad?: 'linear' | 'radial'
-  brush?: string; sim?: boolean; pts?: number[][]; closed?: boolean; smooth?: boolean; loops?: number[][][]; cuts?: Cut[]
+  brush?: string; hard?: number; sim?: boolean; pts?: number[][]; closed?: boolean; smooth?: boolean; loops?: number[][][]; cuts?: Cut[]
   text?: string; font?: string; fs?: number; bold?: boolean; italic?: boolean; under?: boolean; align?: 'left' | 'center' | 'right'
   path?: string; flipX?: boolean; flipY?: boolean; crop?: [number, number, number, number]; adj?: Adjust
 }
@@ -26,7 +26,7 @@ export const turn = (x: number, y: number, cx: number, cy: number, a: number) =>
 export const toLocal = (s: Shape, x: number, y: number) => { if (!s.rot) return [x, y]; const [cx, cy] = mid(s); return turn(x, y, cx, cy, -s.rot) }
 
 /** How far ink spreads beyond the box. */
-export const spread = (s: Shape) => isStroke(s) ? s.size * (s.brush === 'neon' ? 2.6 : s.brush === 'spray' || s.brush === 'pencil' ? 1.6 : s.brush === 'pixel' ? 1.1 : .85) + 1 : isLine(s) ? s.size * 2 + 8 : s.type === 'image' || isText(s) || s.noStroke ? 1 : s.size / 2 + 1
+export const spread = (s: Shape) => isStroke(s) ? s.size * (s.brush === 'neon' ? 2.6 + Math.max(0, .5 - (s.hard ?? .5)) * 3 : s.brush === 'spray' || s.brush === 'pencil' ? 1.6 : s.brush === 'pixel' ? 1.1 : .85) + 1 : isLine(s) ? s.size * 2 + 8 : s.type === 'image' || isText(s) || s.noStroke ? 1 : s.size / 2 + 1
 export function bounds(l: Shape[], ink = false): Box {
   let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity
   for (const s of l) {

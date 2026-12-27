@@ -1,5 +1,5 @@
 import { fileUrl } from '../lib'
-import { canvas, curve, drawCut, drawStroke, GRAIN, grain, MULTI } from './brushes'
+import { canvas, curve, drawCut, drawStroke, feather, GRAIN, grain, MULTI, softly } from './brushes'
 import { bounds, isLine, isStroke, isText, meets, mid, type Adjust, type Box, type Cut, type Layer, type Shape } from './model'
 
 export type Cam = { x: number; y: number; z: number }
@@ -54,7 +54,7 @@ function adjusted(im: HTMLImageElement, a: Adjust): HTMLCanvasElement {
 type Live = { add?: Shape[]; erase?: Cut[] }
 type Cached = { c: HTMLCanvasElement; key: string; list: Shape[] }
 export class Renderer {
-  ver = 0; private cache = new Map<string, Cached>(); private scratch = canvas(1, 1); private tmp = [canvas(1, 1), canvas(1, 1)]
+  ver = 0; private cache = new Map<string, Cached>(); private scratch = canvas(1, 1); private side = canvas(1, 1); private thin = new WeakMap<Shape, Shape>(); private tmp = [canvas(1, 1), canvas(1, 1)]
   private images = new Map<string, HTMLImageElement | null>(); private edits = new Map<string, HTMLCanvasElement>()
   constructor(private wake: () => void) {}
   pic(p: string) { if (!this.images.has(p)) { this.images.set(p, null); fileUrl(p).then(u => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => { this.images.set(p, i); this.ver++; this.wake() }; i.src = u }).catch(() => {}) } return this.images.get(p) ?? undefined }
@@ -76,13 +76,18 @@ export class Renderer {
   }
   /** Paint one shape. The context's transform maps board units to pixels. */
   paint(g: G, s: Shape, ink: string) {
-    const T = g.getTransform(), scale = Math.hypot(T.a, T.b), place = (q: G) => { if (s.rot) { const [cx, cy] = mid(s); q.translate(cx, cy); q.rotate(s.rot); q.translate(-cx, -cy) } q.translate(s.x, s.y) }, op = s.opacity ?? 1, gr = isStroke(s) && s.brush ? GRAIN[s.brush] : undefined
-    if (!s.cuts?.length && !gr && (op === 1 || (isStroke(s) ? !MULTI.has(s.brush ?? '') : s.type === 'image' || s.type === 'text' || isLine(s) && s.type === 'line'))) { g.save(); g.globalAlpha *= op; place(g); this.draw(g, s, ink, scale); g.restore(); return }
+    const T = g.getTransform(), scale = Math.hypot(T.a, T.b), place = (q: G) => { if (s.rot) { const [cx, cy] = mid(s); q.translate(cx, cy); q.rotate(s.rot); q.translate(-cx, -cy) } q.translate(s.x, s.y) }, op = s.opacity ?? 1, gr = isStroke(s) && s.brush ? GRAIN[s.brush] : undefined, fe = isStroke(s) ? feather(s) : 0
+    if (!fe && !s.cuts?.length && !gr && (op === 1 || (isStroke(s) ? !MULTI.has(s.brush ?? '') : s.type === 'image' || s.type === 'text' || isLine(s) && s.type === 'line'))) { g.save(); g.globalAlpha *= op; place(g); this.draw(g, s, ink, scale); g.restore(); return }
     // finish the shape on a side canvas first, so grain, transparency and erased parts affect only this shape
     const W = g.canvas.width, H = g.canvas.height, b = bounds([s], true), x = Math.max(0, Math.floor(b.x * T.a + T.e) - 2), y = Math.max(0, Math.floor(b.y * T.d + T.f) - 2), x2 = Math.min(W, Math.ceil((b.x + b.w) * T.a + T.e) + 2), y2 = Math.min(H, Math.ceil((b.y + b.h) * T.d + T.f) + 2), w = x2 - x, h = y2 - y
     if (w <= 0 || h <= 0) return
     const c = this.scratch; if (c.width < W || c.height < H) { c.width = Math.max(W, c.width); c.height = Math.max(H, c.height) }
-    const q = c.getContext('2d')!; q.save(); q.setTransform(1, 0, 0, 1, 0, 0); q.beginPath(); q.rect(x, y, w, h); q.clip(); q.clearRect(x, y, w, h); q.setTransform(T); place(q); q.save(); this.draw(q, s, ink, scale); q.restore()
+    const q = c.getContext('2d')!; q.save(); q.setTransform(1, 0, 0, 1, 0, 0); q.beginPath(); q.rect(x, y, w, h); q.clip(); q.clearRect(x, y, w, h); q.setTransform(T); place(q)
+    if (fe) { // the core on one canvas, then its blurred copy
+      let n = this.thin.get(s); if (!n) this.thin.set(s, n = { ...s, size: s.size - fe }); const e = this.side; if (e.width < W || e.height < H) { e.width = Math.max(W, e.width); e.height = Math.max(H, e.height) }
+      const u = e.getContext('2d')!; u.save(); u.setTransform(1, 0, 0, 1, 0, 0); u.beginPath(); u.rect(x, y, w, h); u.clip(); u.clearRect(x, y, w, h); u.setTransform(T); place(u); this.draw(u, n, ink, scale); u.restore()
+      q.save(); q.setTransform(1, 0, 0, 1, 0, 0); softly(q, fe / 2 * scale, () => q.drawImage(e, x, y, w, h, x, y, w, h), s.color === 'auto' ? ink : s.color); q.restore()
+    } else { q.save(); this.draw(q, s, ink, scale); q.restore() }
     if (gr) { q.save(); q.globalCompositeOperation = 'destination-in'; const p = q.createPattern(grain(gr), 'repeat')!, k = gr === 'fine' ? .8 : .55; p.setTransform(new DOMMatrix([k, 0, 0, k, 0, 0])); q.fillStyle = p; const m = s.size * 4 + 4; q.fillRect(-m, -m, s.w + m * 2, s.h + m * 2); q.restore() }
     for (const e of s.cuts ?? []) drawCut(q, e)
     q.restore(); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha *= op; g.drawImage(c, x, y, w, h, x, y, w, h); g.restore()
