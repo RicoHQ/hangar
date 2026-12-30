@@ -1,0 +1,16 @@
+import{G as e,Qi as t,U as n,no as r,ro as i,rr as a}from"./three.core-BYoksY3U.js";var o=class{parse(o){let s=``,c=0,l=0,u=0,d=new i,f=new n,p=new i,m=new r,h=[];return o.traverse(function(n){n.isMesh===!0&&function(n){let r=0,i=0,o=0,g=n.geometry,_=new a,v=g.getAttribute(`position`),y=g.getAttribute(`normal`),b=g.getAttribute(`uv`),x=g.getAttribute(`color`),S=g.getIndex();if(s+=`o `+n.name+`
+`,n.material&&n.material.name&&(s+=`usemtl `+n.material.name+`
+`),v!==void 0)for(let i=0,a=v.count;i<a;i++,r++)d.fromBufferAttribute(v,i),d.applyMatrix4(n.matrixWorld),s+=`v `+d.x+` `+d.y+` `+d.z,x!==void 0&&(f.fromBufferAttribute(x,i),e.workingToColorSpace(f,t),s+=` `+f.r+` `+f.g+` `+f.b),s+=`
+`;if(b!==void 0)for(let e=0,t=b.count;e<t;e++,o++)m.fromBufferAttribute(b,e),s+=`vt `+m.x+` `+m.y+`
+`;if(y!==void 0){_.getNormalMatrix(n.matrixWorld);for(let e=0,t=y.count;e<t;e++,i++)p.fromBufferAttribute(y,e),p.applyMatrix3(_).normalize(),s+=`vn `+p.x+` `+p.y+` `+p.z+`
+`}if(S!==null)for(let e=0,t=S.count;e<t;e+=3){for(let t=0;t<3;t++){let n=S.getX(e+t)+1;h[t]=c+n+(y||b?`/`+(b?l+n:``)+(y?`/`+(u+n):``):``)}s+=`f `+h.join(` `)+`
+`}else for(let e=0,t=v.count;e<t;e+=3){for(let t=0;t<3;t++){let n=e+t+1;h[t]=c+n+(y||b?`/`+(b?l+n:``)+(y?`/`+(u+n):``):``)}s+=`f `+h.join(` `)+`
+`}c+=r,l+=o,u+=i}(n),n.isLine===!0&&function(e){let t=0,n=e.geometry,r=e.type,i=n.getAttribute(`position`),a=n.getIndex();if(s+=`o `+e.name+`
+`,i!==void 0)for(let n=0,r=i.count;n<r;n++,t++)d.fromBufferAttribute(i,n),d.applyMatrix4(e.matrixWorld),s+=`v `+d.x+` `+d.y+` `+d.z+`
+`;if(r===`Line`){if(s+=`l `,a!==null)for(let e=0,t=a.count;e<t;e++){let t=a.getX(e)+1;s+=c+t+` `}else for(let e=1,t=i.count;e<=t;e++)s+=c+e+` `;s+=`
+`}if(r===`LineSegments`){if(a!==null)for(let e=0,t=a.count-1;e<t;e+=2){let t=a.getX(e)+1,n=a.getX(e+1)+1;s+=`l `+(c+t)+` `+(c+n)+`
+`}else for(let e=1,t=e+1,n=i.count;e<n;e+=2,t=e+1)s+=`l `+(c+e)+` `+(c+t)+`
+`}c+=t}(n),n.isPoints===!0&&function(n){let r=0,i=n.geometry,a=i.getAttribute(`position`),o=i.getAttribute(`color`);if(s+=`o `+n.name+`
+`,a!==void 0){for(let i=0,c=a.count;i<c;i++,r++)d.fromBufferAttribute(a,i),d.applyMatrix4(n.matrixWorld),s+=`v `+d.x+` `+d.y+` `+d.z,o!==void 0&&(f.fromBufferAttribute(o,i),e.workingToColorSpace(f,t),s+=` `+f.r+` `+f.g+` `+f.b),s+=`
+`;s+=`p `;for(let e=1,t=a.count;e<=t;e++)s+=c+e+` `;s+=`
+`}c+=r}(n)}),s}};export{o as OBJExporter};

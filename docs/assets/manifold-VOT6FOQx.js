@@ -1,0 +1,1 @@
+var e=`/hangar/assets/manifold-BjgfFrW-.wasm`;export{e as default};

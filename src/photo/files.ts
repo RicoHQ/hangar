@@ -20,7 +20,7 @@ export async function pictures(f: Blob, name: string): Promise<{ frames: C[]; no
 }
 export async function openFile(ed: Editor, f: Blob, name: string): Promise<{ doc: Doc; act?: string; notes: string[] }> {
   if (isPsd(name, f.type)) { const r = await fromPsd(ed, await f.arrayBuffer()); if (Math.max(r.doc.w, r.doc.h) > ed.gl.max) throw new Error(`This file is ${r.doc.w} × ${r.doc.h}, too large for this device.`); return r }
-  const { frames, notes } = await pictures(f, name), doc = emptyDoc(frames[0].width, frames[0].height); doc.layers = frames.map((c, i) => pixel(c, frames.length > 1 ? `Frame ${i + 1}` : 'Background')); if (frames.length > 1) notes.push('Each frame is a layer. Export as GIF to keep it moving.'); return { doc, notes }
+  const { frames, notes } = await pictures(f, name), doc = emptyDoc(frames[0].width, frames[0].height); doc.layers = frames.map((c, i) => ({ ...pixel(c, frames.length > 1 ? `Frame ${i + 1}` : 'Background'), id: `f${i}` })); if (frames.length > 1) notes.push('Each frame is a layer. Export as GIF to keep it moving.'); return { doc, notes }
 }
 
 // ---- export ----

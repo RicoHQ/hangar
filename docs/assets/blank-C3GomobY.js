@@ -1,0 +1,1 @@
+import{G as e,u as t}from"./io-FKTscx2F.js";import{Texes as r,n}from"./tex-XK6EHa8x.js";async function i(i=0){let a=new n;e(a,i?`blocky`:`smooth`);let o=new r(a),s=await t(a,o);return o.end(),s}export{i as blankModel};

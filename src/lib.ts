@@ -165,7 +165,7 @@ export const guessMime = (n: string) => MIME[ext(n)] ?? 'application/octet-strea
 export type Kind = 'folder' | 'doc' | 'board' | 'photo' | 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'sheet' | 'slides' | 'word' | 'data' | 'graph' | 'zip' | 'model' | 'font' | 'book' | 'mail' | 'other'
 /** By the end of the name, because browsers don't agree on what these are. */
 const BY_EXT: [RegExp, Kind][] = [[/^(xlsx|xlsm|xltx|xltm|xls|xlsb|xlt|xlw|ods|ots|fods|csv|tsv|tab|dif|slk|sylk|dbf|numbers|wk1|wk3|wks|et)$/, 'sheet'], [/^(pptx|pptm|ppsx|ppsm|potx|potm|odp|otp|key)$/, 'slides'], [/^(docx|docm|dotx|dotm|doc|dot|odt|ott|rtf|pages)$/, 'word'], [/^(accdb|mdb|accde|mde|accdt|sqlite|sqlite3|db|db3|s3db|sl3)$/, 'data'], [/^(graph|ggb)$/, 'graph'],
-  [/^(zip|tar|gz|tgz|7z|rar|bz2|tbz2?|xz|txz|jar|apk|cab|iso|whl|cbz|cbr|war|xpi|crx|unitypackage)$/, 'zip'], [/^(glb|gltf|obj|stl|ply|fbx|3mf|dae|3ds|off|vox|pcd|xyz|usdz|amf|wrl|vrml|step|stp|iges|igs|dxf)$/, 'model'], [/^(ttf|otf|woff2?|ttc)$/, 'font'], [/^(epub|fb2)$/, 'book'], [/^(eml|msg|mbox)$/, 'mail']]
+  [/^(zip|tar|gz|tgz|7z|rar|bz2|tbz2?|xz|txz|jar|apk|cab|iso|whl|cbz|cbr|war|xpi|crx|unitypackage)$/, 'zip'], [/^(glb|gltf|bbmodel|obj|stl|ply|fbx|3mf|dae|3ds|off|vox|pcd|xyz|usdz|amf|wrl|vrml|step|stp|iges|igs|dxf)$/, 'model'], [/^(ttf|otf|woff2?|ttc)$/, 'font'], [/^(epub|fb2)$/, 'book'], [/^(eml|msg|mbox)$/, 'mail']]
 export const byExt = (n: string): Kind | undefined => BY_EXT.find(([r]) => r.test(ext(n)))?.[1]
 export function kindOf(i: Pick<Item, 'type' | 'mime' | 'name'>): Kind {
   if (i.type !== 'file') return i.type

@@ -11,6 +11,7 @@ export type Kit<T> = {
   dirty(t: T): boolean; mark(t: T): void; watch(t: T, f: () => void): () => void
   /** Bring the difference between two versions into the open document. Returns how many changes came in, and where both people changed the same thing. */
   merge?(t: T, base: T, theirs: T): { n: number; clash: string[] }
+  /** What to add to the address of a file that was saved under a new name. */ tail?: string
   /** The name to save under, when the opened type can only be read. */ name?(n: string, t?: T): string
 }
 type Stash = { t: any; base: Uint8Array; at: string; path: string }
@@ -48,7 +49,7 @@ export function useFile<T>(item: Item, kit: Kit<T>) {
       const row = must(await sb.from('items').select('updated_at,storage_path,updated_by,mime').eq('id', item.id).single()) as any
       if (row.updated_at !== r.at && !await pull(row)) { if (!await confirmDo('Someone else saved this file', 'It changed after you opened it. Saving now replaces their version with yours.', 'Save mine')) return false; r.path = row.storage_path }
       const name = k.name?.(item.name, r.t) ?? item.name, b = await k.write(r.t, name), mime = guessMime(name)
-      if (name !== item.name) { const n = await uploadItem(project.id, item.parent_id, new Blob([b as BlobPart], { type: mime }), name); k.mark(r.t); stash.set(n.id, { t: r.t, base: b, at: n.updated_at, path: n.storage_path! }); ref.current = null; idb('readwrite', q => q.delete(item.id)); toast(`Saved as ${name}. The original file is unchanged.`); await reload(); nav(`/p/${project.id}/item/${n.id}`, { replace: true }); return true }
+      if (name !== item.name) { const n = await uploadItem(project.id, item.parent_id, new Blob([b as BlobPart], { type: mime }), name); k.mark(r.t); stash.set(n.id, { t: r.t, base: b, at: n.updated_at, path: n.storage_path! }); ref.current = null; idb('readwrite', q => q.delete(item.id)); toast(`Saved as ${name}. The original file is unchanged.`); await reload(); nav(`/p/${project.id}/item/${n.id}${k.tail ?? ''}`, { replace: true }); return true }
       must(await sb.storage.from('files').update(row.storage_path, new Blob([b as BlobPart], { type: mime }), { contentType: mime, upsert: true })); const u = must(await sb.from('items').update({ size: b.length, mime: keepLooks(mime, row.mime) }).eq('id', item.id).select('updated_at').single()) as any
       r.at = u.updated_at; r.base = b; r.path = row.storage_path; delete (r as any).draft; forgetUrl(row.storage_path); k.mark(r.t); idb('readwrite', q => q.delete(item.id)); toast('Saved'); reload(); return true
     } catch (e) { oops(e); return false } finally { busyR.current = false; setBusy(false) } }, [item.id, item.name, canEdit])

@@ -16,7 +16,8 @@ A shared workspace for team projects, at https://ricohq.github.io/hangar/
 - Cut and join sound and video
 - Docs that several people can edit at once, with fonts, sizes, colors, tables, images, checklists and export
 - Whiteboards with 14 brushes with adjustable hardness, layers and blend modes, real erasing, fill, shapes, curves, symmetry, image edits and stylus pressure and tilt, all live
-- Photo editor that opens and saves real PSD files: 62 tools, 17 adjustments, 110 filters, 27 blend modes, 10 layer styles, masks, smart objects, text, shapes and paths, content-aware fill, liquify, warps, actions and history
+- Photo editor that opens and saves real PSD files: 62 tools, 17 adjustments, 110 filters, 27 blend modes, 10 layer styles, masks, smart objects, text, shapes and paths, content-aware fill, liquify, warps, actions and history. Several people can edit one picture at the same time
+- 3D editor: mesh modelling, box models for Minecraft, sculpting, texture layout and painting, materials, bones, animation, lights, pictures and video, slicing for 3D printers. Opens and saves Blockbench, GLB, OBJ, STL, 3MF and more. Several people can edit one model at the same time
 - Video and audio players with speed control, frame stepping, waveforms and comments pinned to a moment
 - Voice and screen recording, tasks, chat, search, light and dark mode
 - Installs as an app on phones and computers
@@ -28,6 +29,14 @@ The site is a static React app served by GitHub Pages from the `docs` folder. Ac
 ## The photo editor
 
 It lives in `src/photo` and loads only when someone opens a picture in it. The canvas is drawn with WebGL 2 and every adjustment, blend mode and filter is a small shader. Selections, healing, content-aware fill and object selection run in a background worker (`algo.ts`). PSD files are read and written with `ag-psd`; settings Photoshop has no place for are kept in the file's metadata, so nothing is lost between saves.
+
+Live editing is in `live.ts`. Settings are merged one by one (the newest change wins), pixels travel in 256 × 256 tiles that hold only what changed, and incoming work is also written into the undo steps, so undo only takes back your own changes. Large changes pass through the project's file storage for a few minutes.
+
+## The 3D editor
+
+It lives in `src/model` and loads only when someone edits a model. `geo.ts`, `ops.ts` and `solid.ts` hold the mesh tools (`three-mesh-bvh` finds what is under the pointer, `manifold-3d` joins and cuts solids), `brush.ts` sculpts and paints, `io.ts` reads and writes the file types and `slice.ts` makes G-code. A saved GLB is an ordinary one that opens anywhere; the editable project travels inside it.
+
+Live editing is in `wire.ts`. Every change is a numbered entry per value, so everyone ends up with the same model in whatever order changes arrive.
 
 ## The other editors
 

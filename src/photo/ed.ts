@@ -5,15 +5,16 @@ import { GL, type Tex } from './gl'
 import { blankLayer, homography, isAffine, mapPath, refresh, warpQuad } from './raster'
 import { clamp, copy, cx, each, hex2, inter, mk, rgb2, touch, trimBox, uid, union, vers, type C, type Doc, type Layer, type Params, type Rect, type TextInfo } from './types'
 import { toast } from '../ui'
+import type { Live } from './live'
 
-type Patch = { c: C; x: number; y: number; d: ImageData }
+export type Patch = { c: C; x: number; y: number; d: ImageData }
 export type Entry = { id: number; name: string; doc: Doc; act: string[]; patches: Patch[]; bytes: number; at: number }
 export type P2 = { x: number; y: number }
 /** A mode with its own handles and Apply/Cancel: transform, crop, liquify, a preview dialog. */
 export type Session = { name: string; apply: () => void | Promise<void>; cancel: () => void; down?: (p: P2, e: Ptr) => void; move?: (p: P2, e: Ptr) => void; up?: (p: P2, e: Ptr) => void; hover?: (p: P2) => string | void; draw?: (g: CanvasRenderingContext2D) => void; key?: (e: KeyboardEvent) => boolean | void; kind: string; ui?: any; bare?: boolean }
 export type Ptr = { shift: boolean; alt: boolean; ctrl: boolean; pr: number; pen: boolean; touch: boolean; sx: number; sy: number; dbl: boolean; tx: number; ty: number; right?: boolean }
 export const cl = (l: Layer): Layer => ({ ...l, mask: l.mask && { ...l.mask }, children: l.children?.map(cl) })
-const cloneDoc = (d: Doc): Doc => ({ ...d, layers: d.layers.map(cl), guides: { v: [...d.guides.v], h: [...d.guides.h] } })
+export const cloneDoc = (d: Doc): Doc => ({ ...d, layers: d.layers.map(cl), guides: { v: [...d.guides.v], h: [...d.guides.h] } })
 export const phone = matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 900
 export const LIMIT = phone ? { side: 4096, area: 16e6 } : { side: 8192, area: 50e6 }
 const canv = (d: Doc) => { const s = new Set<C>(); each(d.layers, l => { if (l.c) s.add(l.c); if (l.mask) s.add(l.mask.c); if (l.smart) s.add(l.smart.src) }); if (d.sel) s.add(d.sel); d.saved.forEach(q => s.add(q.c)); return s }
@@ -42,6 +43,7 @@ export class Editor {
   fg = '#000000'; bg = '#ffffff'; tool = 'move'; opts: Record<string, Params> = {}
   view = { px: 0, py: 0, z: 1, r: 0 }; vw = 1; vh = 1; dpr = 1; channel = 0
   show = { rulers: !phone, grid: false, guides: true, snap: true, extras: true, gridSize: 50 }
+  live: Live | null = null; odd = false; paints = 0 // working together: the link, unsaved work by others, and a count of redraws
   hist: Entry[] = []; hi = -1; private seq = 0; private pend: Patch[] = []; savedId = 0; histSrc = 0
   session: Session | null = null; busy = ''; v = 0; hoverAt: P2 | null = null; rec: { id: string; p: any }[] | null = null; rough = false
   private subs = new Set<() => void>(); private raf = 0; private stale = true; out: Tex | null = null; private mip: Tex | null = null; private antT = 0; overlay: C | null = null; paintOverlay: (g: CanvasRenderingContext2D) => void = () => {}; dead = false; theme = { pb: [.2, .22, .24], c1: [1, 1, 1], c2: [.87, .88, .89] }; onframe: (() => void) | null = null; replay: ((id: string, p?: any) => void) | null = null
@@ -63,7 +65,9 @@ export class Editor {
   get layer(): Layer | null { return this.find(this.act.at(-1)) }
   /** Chosen layers, bottom to top, leaving out ones whose group is chosen too. */
   get picked(): Layer[] { const o: Layer[] = [], go = (ls: Layer[]) => ls.forEach(l => { if (this.act.includes(l.id)) o.push(l); else if (l.children) go(l.children) }); go(this.doc.layers); return o }
-  get dirty() { return this.hist[this.hi]?.id !== this.savedId }
+  get dirty() { return this.odd || this.own }
+  /** Changed by me since the last save. */
+  get own() { return this.hist[this.hi]?.id !== this.savedId }
   opt(t = this.tool) { return this.opts[t] ??= {} }
   ctx() { return { fg: this.fg, bg: this.bg } }
   boxOf(l: Layer): Rect | null { if (l.children) return l.children.reduce<Rect | null>((a, c) => { const b = c.visible ? this.boxOf(c) : null; return b ? union(a, b) : a }, null); if (!l.c || l.kind === 'adjust') return null; if (l.kind === 'fill') return { x: 0, y: 0, w: this.doc.w, h: this.doc.h }; const b = inked(l.c); return b && { ...b, x: b.x + l.x, y: b.y + l.y } }
@@ -73,7 +77,7 @@ export class Editor {
 
   // ---- drawing ----
   private part: Rect | null = null
-  redraw = (deep = true, only?: Rect) => { if (deep) { this.part = only && (!this.stale || this.part) ? union(this.part, only) : null; this.stale = true } if (!this.raf && !this.dead) this.raf = requestAnimationFrame(() => { this.raf = 0; this.frame(true) }) }
+  redraw = (deep = true, only?: Rect) => { if (deep) { this.paints++; this.part = only && (!this.stale || this.part) ? union(this.part, only) : null; this.stale = true } if (!this.raf && !this.dead) this.raf = requestAnimationFrame(() => { this.raf = 0; this.frame(true) }) }
   size(w: number, h: number, dpr: number) { if (w < 1 || h < 1) return; this.vw = w; this.vh = h; this.dpr = dpr; for (const c of [this.canvas, this.overlay]) if (c) { const W = Math.round(w * dpr), H = Math.round(h * dpr); if (c.width !== W || c.height !== H) { c.width = W; c.height = H } } this.frame(true) }
   /** Document to screen, as an affine map. */
   mat(): number[] { const { px, py, z, r } = this.view, c = Math.cos(r) * z, s = Math.sin(r) * z; let e = this.vw / 2 - c * px + s * py, f = this.vh / 2 - s * px - c * py; if (!r) { e = Math.round(e * this.dpr) / this.dpr; f = Math.round(f * this.dpr) / this.dpr } return [c, s, -s, c, e, f] }
@@ -99,15 +103,15 @@ export class Editor {
   /** Remember a part of a canvas before changing it. */
   keep(c: C, r: Rect, from: C = c) { const q = inter({ x: Math.floor(r.x), y: Math.floor(r.y), w: Math.ceil(r.w) + 1, h: Math.ceil(r.h) + 1 }, { x: 0, y: 0, w: c.width, h: c.height }); if (q.w && q.h) this.pend.push({ c, x: q.x, y: q.y, d: cx(from).getImageData(q.x, q.y, q.w, q.h) }) }
   commit(name: string, merge = false) {
-    const last = this.hist[this.hi], now = Date.now(), had = last ? canv(last.doc) : new Set<C>(); let bytes = this.pend.reduce((a, p) => a + p.d.data.length, 0); const doc = cloneDoc(this.doc); for (const c of canv(doc)) if (!had.has(c)) bytes += c.width * c.height * 4
+    const last = this.hist[this.hi], prev = last?.doc ?? null, mine = this.pend, now = Date.now(), had = last ? canv(last.doc) : new Set<C>(); let bytes = this.pend.reduce((a, p) => a + p.d.data.length, 0); const doc = cloneDoc(this.doc); for (const c of canv(doc)) if (!had.has(c)) bytes += c.width * c.height * 4
     this.hist.length = this.hi + 1; if (merge && last && this.hi > 0 && last.name === name && now - last.at < 1200) { last.doc = doc; last.act = [...this.act]; last.at = now; last.id = ++this.seq; last.patches.push(...this.pend); last.bytes += bytes } else { this.hist.push({ id: ++this.seq, name, doc, act: [...this.act], patches: this.pend, bytes, at: now }); this.hi++ } this.pend = []
     const ids = new Set<string>(); each(this.doc.layers, l => ids.add(l.id)); this.comp.sweep(ids); let sum = this.hist.reduce((a, e) => a + e.bytes, 0); const cap = phone ? 2.4e8 : 1.1e9; while ((sum > cap || this.hist.length > 80) && this.hist.length > 2) { const e = this.hist.shift()!; sum -= e.bytes; this.hi--; this.hist[0].patches = []; if (this.histSrc >= 0) this.histSrc = Math.max(0, this.histSrc - 1) }
-    this.redraw(); this.emit()
+    this.live?.local(prev, this.doc, mine, name); this.redraw(); this.emit()
   }
   private swap(p: Patch) { const g = cx(p.c), r = { x: p.x, y: p.y, w: p.d.width, h: p.d.height }, now = g.getImageData(r.x, r.y, r.w, r.h); g.putImageData(p.d, r.x, r.y); p.d = now; touch(p.c, r) }
   /** Put back anything changed since the last step. */
-  revert() { for (const p of this.pend.reverse()) this.swap(p); this.pend = []; const e = this.hist[this.hi]; if (e) { this.doc = cloneDoc(e.doc); this.act = this.act.filter(i => this.find(i)); if (!this.act.length) this.act = e.act.filter(i => this.find(i)) } this.comp.settle(); this.comp.heat(null); this.redraw(); this.emit() }
-  go(i: number) { if (this.session) this.cancel(); i = clamp(i, 0, this.hist.length - 1); if (i === this.hi) return; if (this.qm) this.qm = null; while (this.hi > i) { [...this.hist[this.hi].patches].reverse().forEach(p => this.swap(p)); this.hi-- } while (this.hi < i) { this.hi++; this.hist[this.hi].patches.forEach(p => this.swap(p)) } const e = this.hist[i], size = this.doc.w !== e.doc.w || this.doc.h !== e.doc.h; this.doc = cloneDoc(e.doc); this.act = e.act.filter(q => this.find(q)); if (this.target === 'mask' && !this.layer?.mask) this.target = 'layer'; this.comp.heat(null); this.redraw(); if (size) this.fit(); this.emit() }
+  revert() { for (const p of this.pend.reverse()) this.swap(p); this.pend = []; const e = this.hist[this.hi]; if (e) { this.doc = cloneDoc(e.doc); this.act = this.act.filter(i => this.find(i)); if (!this.act.length) this.act = e.act.filter(i => this.find(i)); this.live?.local(e.doc, this.doc, []) } this.comp.settle(); this.comp.heat(null); this.redraw(); this.emit() }
+  go(i: number) { if (this.session) this.cancel(); i = clamp(i, 0, this.hist.length - 1); if (i === this.hi) return; if (this.qm) this.qm = null; const prev = this.hist[this.hi]?.doc ?? null, mine: Patch[] = []; while (this.hi > i) { [...this.hist[this.hi].patches].reverse().forEach(p => { this.swap(p); mine.push(p) }); this.hi-- } while (this.hi < i) { this.hi++; this.hist[this.hi].patches.forEach(p => { this.swap(p); mine.push(p) }) } const e = this.hist[i], size = this.doc.w !== e.doc.w || this.doc.h !== e.doc.h; this.doc = cloneDoc(e.doc); this.act = e.act.filter(q => this.find(q)); if (this.target === 'mask' && !this.layer?.mask) this.target = 'layer'; this.comp.heat(null); this.live?.local(prev, this.doc, mine); this.redraw(); if (size) this.fit(); this.emit() }
   undo = () => { if (this.session) { this.cancel(); return } if (this.hi > 0) this.go(this.hi - 1) }
   redo = () => { if (!this.session) this.go(this.hi + 1) }
   /** How one layer looked at an earlier step. */
